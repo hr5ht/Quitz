@@ -37,6 +37,30 @@ def test_settle():
     assert all(v == 0 for v in bal.values())
 
 
+def test_money_random():
+    """Seeded random groups: every split adds up to the paisa, and settling takes at most n-1 transfers and clears everyone."""
+    import random
+    rng, splits = random.Random(0), 0
+    for _ in range(10_000):
+        members = list(range(rng.randint(2, 50)))
+        expenses = []
+        for _ in range(rng.randint(1, 20)):
+            amount, who = rng.randint(1, 10**8), rng.sample(members, rng.randint(1, len(members)))
+            shares = money.split_equal(amount, sorted(who))
+            assert sum(shares.values()) == amount and max(shares.values()) - min(shares.values()) <= 1
+            expenses.append((rng.choice(members), amount, shares))
+            splits += 1
+        bal = money.balances(members, expenses)
+        assert sum(bal.values()) == 0
+        pays = money.settle(bal)
+        assert len(pays) <= len(members) - 1
+        for d, c, amt in pays:
+            bal[d] += amt
+            bal[c] -= amt
+        assert all(v == 0 for v in bal.values())
+    print(f"{splits} splits")
+
+
 def test_flow():
     with TestClient(app) as c:
         r = c.post("/api/splits", json={"name": "Dinner", "members": [

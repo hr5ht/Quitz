@@ -1,0 +1,82 @@
+from typing import Annotated, Dict, List, Literal, Optional
+
+from pydantic import BaseModel, Field
+
+from .core.config import EMAIL_RE, MAX_MEMBERS, UPI_RE
+
+
+class MemberIn(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    upi_id: Optional[str] = Field(default=None, pattern=UPI_RE)
+
+
+class SplitIn(BaseModel):
+    members: List[MemberIn] = Field(min_length=1, max_length=MAX_MEMBERS)  # the creator (admin) first, the rest join from the link
+    size: Optional[int] = Field(default=None, ge=1, le=MAX_MEMBERS)  # headcount: the split never holds more people
+    # Set: password protected, the admin uses this and everyone else creates their own.
+    # Unset: no passwords at all, and whoever picks the admin's name is the admin.
+    admin_password: Optional[str] = Field(default=None, min_length=4, max_length=100)
+    name: str = Field(default="Tab", min_length=1, max_length=40)  # "Tab 3": the opener's device counts its tabs
+    website: str = ""  # honeypot, humans never see it
+
+
+class JoinIn(MemberIn):
+    password: Optional[str] = Field(default=None, min_length=4, max_length=100)  # protected splits
+
+
+class EnterIn(BaseModel):
+    password: str = Field(default="", max_length=100)
+
+
+class LoginIn(BaseModel):
+    password: str = Field(max_length=100)
+
+
+class ExpenseIn(BaseModel):
+    paid_by: int
+    amount_paise: int = Field(gt=0, le=10**10)
+    description: str = Field(min_length=1, max_length=100)
+    split: Literal["equal", "exact"]
+    participants: List[int] = []  # equal
+    shares: Dict[int, int] = {}  # exact: member_id -> paise
+    version: Optional[int] = None  # required on edit
+    kind: Literal["expense", "payment"] = "expense"  # set on create only
+
+
+class ProfileIn(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=40)
+    upi_id: Optional[str] = Field(default=None, pattern=UPI_RE)  # null clears it
+
+
+class FriendIn(BaseModel):
+    email: str = Field(max_length=254, pattern=EMAIL_RE)
+
+
+Email = Annotated[str, Field(max_length=254, pattern=EMAIL_RE)]
+
+
+class GroupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    friend_ids: List[int] = Field(default=[], max_length=MAX_MEMBERS - 1)  # ids from /api/friends
+    emails: List[Email] = Field(default=[], max_length=MAX_MEMBERS - 1)  # anyone else
+
+
+class GroupMemberIn(BaseModel):  # one or the other
+    friend_id: Optional[int] = None
+    email: Optional[Email] = None
+
+
+class RenameIn(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+
+
+class OwnerIn(BaseModel):
+    member_id: int
+
+
+class ClaimIn(BaseModel):
+    member_id: int
+
+
+class UpiIn(BaseModel):
+    upi_id: Optional[str] = Field(default=None, pattern=UPI_RE)

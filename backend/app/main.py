@@ -1,0 +1,41 @@
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import db
+from .api.routes import auth, cron, friends, groups, me, pages, splits
+from .core.config import AUTH_LIMIT, CREATE_LIMIT, STATIC, WRITE_LIMIT
+from .core.rate_limit import client_ip, rate_limited
+
+db.init()  # runs once per cold start on Vercel
+app = FastAPI(docs_url=None, redoc_url=None)
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+for module in (pages, auth, me, friends, groups, splits, cron):
+    app.include_router(module.router)
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    ip, path = client_ip(request), request.url.path
+    if request.method != "GET" and path.startswith(("/api/", "/auth/")):
+        creating = request.method == "POST" and path in ("/api/splits", "/api/demo")
+        kind, limit = ("auth", AUTH_LIMIT) if path.startswith("/auth/") else ("create", CREATE_LIMIT) if creating else ("write", WRITE_LIMIT)
+        if rate_limited((kind, ip), *limit):
+            resp = JSONResponse({"detail": "Too many requests. Wait a bit and try again."}, status_code=429)
+        else:
+            resp = await call_next(request)
+    else:
+        resp = await call_next(request)
+    resp.headers.update({
+        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        "X-Frame-Options": "DENY",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Strict-Transport-Security": "max-age=31536000",
+    })
+    # Pages and scripts revalidate every load (a cheap 304 when unchanged): a cached old common.js next to a
+    # new split.js threw on picking a name and left "Who are you?" stuck.
+    resp.headers.setdefault("Cache-Control", "no-cache")
+    if request.url.path != "/":  # only the landing page is indexable
+        resp.headers["X-Robots-Tag"] = "noindex"
+    return resp

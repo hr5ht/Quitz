@@ -1,0 +1,42 @@
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import jwt
+from cryptography.fernet import Fernet
+
+
+# A split is open for TTL from creation (fixed, use doesn't extend it), then read-only for GRACE
+# so people can download the summary, then deleted.
+TTL = 48 * 3600
+GRACE = 24 * 3600
+STATIC = Path(__file__).resolve().parents[3] / "frontend"
+UPI_RE = r"^[a-zA-Z0-9._-]{1,256}@[a-zA-Z]{2,64}$"
+# (limit, window seconds) per client IP
+CREATE_LIMIT = (10, 3600)
+WRITE_LIMIT = (60, 60)
+MAX_MEMBERS = 50
+LOGIN_LIMIT = (10, 900)  # per split, so guessing the admin password is slow from any number of IPs
+AUTH_LIMIT = (20, 900)  # sign-ins, sign-ups and reset emails per IP. Neon Auth has its own limits behind this
+FRIEND_LIMIT = (20, 24 * 3600)  # friend requests per user
+INVITE_LIMIT = (1, 7 * 24 * 3600)  # emails from one person to one address, so cancel-and-resend can't pester anyone
+EMAIL_RE = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+SITE = "https://getevenup.vercel.app"
+FOREVER = 4102444800  # 1 Jan 2100: a group's expires_at, so groups never close or get cleaned up
+
+# Neon Auth owns sign-up, passwords and sessions. This is its Auth URL, from the Neon Console.
+NEON_AUTH = os.environ.get("NEON_AUTH_BASE_URL", "").strip("\"' ").rstrip("/")  # stray quotes would stop every page loading
+NEON_ORIGIN = "{0.scheme}://{0.netloc}".format(urlsplit(NEON_AUTH))
+JWKS = jwt.PyJWKClient(f"{NEON_AUTH}/.well-known/jwks.json") if NEON_AUTH else None
+# The only Neon Auth routes this site forwards, so its admin routes stay out of reach.
+AUTH_ROUTES = {"sign-up/email", "sign-in/email", "sign-out", "token", "request-password-reset", "reset-password", "delete-user"}
+
+# UPI IDs are encrypted at rest. Set UPI_KEY in production (Fernet.generate_key()).
+if not os.environ.get("UPI_KEY"):
+    print("WARNING: UPI_KEY not set, using an insecure dev key")
+FERNET = Fernet(os.environ.get("UPI_KEY", "ZGV2LWtleS1kby1ub3QtdXNlLWluLXByb2R1Y3Rpb24="))
+
+# Signs admin session tokens. Set SECRET_KEY in production.
+if not os.environ.get("SECRET_KEY"):
+    print("WARNING: SECRET_KEY not set, using an insecure dev key")
+SECRET_KEY = os.environ.get("SECRET_KEY", "dev-secret-do-not-use-in-production").encode()

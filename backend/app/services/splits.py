@@ -1,0 +1,155 @@
+import hmac
+import json
+import secrets
+from urllib.parse import quote, urlencode
+
+from fastapi import HTTPException
+
+from ..core.config import GRACE, TTL
+from ..core.security import admin_token, enc, hash_password
+from ..utils import now
+from . import money
+
+
+def group_member(con, s, user):
+    """Your member id in a group, or None."""
+    m = user and con.execute("SELECT id FROM members WHERE split_id = ? AND user_id = ?", (s["id"], user["id"])).fetchone()
+    return m["id"] if m else None
+
+
+def load_split(con, slug, ended_ok=False, user=None):
+    s = con.execute("SELECT * FROM splits WHERE slug = ?", (slug,)).fetchone()
+    if not s or s["expires_at"] + GRACE < now():
+        raise HTTPException(404, "Tab not found or expired")
+    # Groups are private. Only a route that passes the signed-in user can reach one, and only as a member,
+    # so a route that forgets about groups refuses them instead of leaking one.
+    if s["owner_user_id"] and not group_member(con, s, user):
+        raise HTTPException(404, "Tab not found or expired")
+    if not ended_ok and s["expires_at"] < now():
+        raise HTTPException(410, "This tab is closed, so it can't be changed. Open a new one for new expenses.")
+    return s
+
+
+def require_admin(s, token, user=None):
+    if s["owner_user_id"]:  # a group's admin is its owner, never "whoever picked the name"
+        if not user or user["id"] != s["owner_user_id"]:
+            raise HTTPException(403, "Only the group's owner can do that")
+        return
+    if not s["admin_pw_hash"]:  # a split without passwords: whoever picked the admin's name is the admin
+        return
+    if not token or not hmac.compare_digest(token, admin_token(s["id"], s["admin_pw_hash"])):
+        raise HTTPException(403, "Admin password required")
+
+
+def member_auth(con, s, token):
+    """(protected, member_id). A split is password protected when its admin has a member password.
+    member_id is whoever the token belongs to, or None."""
+    rows = con.execute("SELECT id, pw_hash FROM members WHERE split_id = ? AND pw_hash IS NOT NULL", (s["id"],)).fetchall()
+    who = next((r["id"] for r in rows if token and hmac.compare_digest(token, admin_token(s["id"], r["pw_hash"]))), None)
+    return any(r["id"] == s["admin_member_id"] for r in rows), who
+
+
+def require_member(con, s, token):
+    """Changes to a protected split need a member's session, from their password."""
+    protected, who = member_auth(con, s, token)
+    if protected and who is None:
+        raise HTTPException(401, "Enter your password again: tap your name at the top.")
+
+
+def unique_name(con, split_id, name):
+    if name.strip().lower() in [r["name"].strip().lower() for r in con.execute("SELECT name FROM members WHERE split_id = ?", (split_id,))]:
+        raise HTTPException(400, "That name is already in this tab. Pick it from the list instead.")
+
+
+def count(con, key):
+    con.execute("INSERT INTO stats (key, value) VALUES (?, 1) ON CONFLICT (key) DO UPDATE SET value = stats.value + 1", (key,))
+
+
+def member_ids(con, split_id):
+    return [r["id"] for r in con.execute("SELECT id FROM members WHERE split_id = ? ORDER BY id", (split_id,))]
+
+
+def compute_shares(members, e):
+    if e.paid_by not in members:
+        raise HTTPException(400, "Payer is not a member")
+    if e.split == "equal":
+        ids = sorted(set(e.participants))
+        if not ids or not set(ids) <= set(members):
+            raise HTTPException(400, "Pick at least one valid member to split between")
+        return money.split_equal(e.amount_paise, ids)
+    shares = {m: s for m, s in e.shares.items() if s}
+    if not shares or not set(shares) <= set(members) or any(s < 0 for s in shares.values()):
+        raise HTTPException(400, "Invalid shares")
+    if sum(shares.values()) != e.amount_paise:
+        raise HTTPException(400, "Shares must add up to the total")
+    return shares
+
+
+def log(con, split_id, action, expense_id, details, user=None):
+    if user:  # groups: a lasting ledger says who did what
+        details = {**details, "by": user["name"]}
+    con.execute(
+        "INSERT INTO activity (split_id, action, expense_id, details, created_at) VALUES (?, ?, ?, ?, ?)",
+        (split_id, action, expense_id, json.dumps(details), now()),
+    )
+
+
+def write_shares(con, expense_id, shares):
+    con.execute("DELETE FROM shares WHERE expense_id = ?", (expense_id,))
+    con.executemany(
+        "INSERT INTO shares (expense_id, member_id, share_paise) VALUES (?, ?, ?)",
+        [(expense_id, m, s) for m, s in shares.items()],
+    )
+
+
+def snapshot(con, e):
+    shares = {r["member_id"]: r["share_paise"] for r in con.execute("SELECT * FROM shares WHERE expense_id = ?", (e["id"],))}
+    return {"paid_by": e["paid_by"], "amount_paise": e["amount_paise"], "description": e["description"], "shares": shares}
+
+
+def get_expense(con, split_id, expense_id):
+    e = con.execute("SELECT * FROM expenses WHERE id = ? AND split_id = ?", (expense_id, split_id)).fetchone()
+    if not e:
+        raise HTTPException(404, "Expense not found")
+    return e
+
+
+def create_split(con, body, name=None):
+    name = name or body.name
+    slug = secrets.token_urlsafe(16)  # 128-bit, unguessable
+    pw_hash = hash_password(body.admin_password) if body.admin_password else ""
+    t = now()
+    sid = con.execute(
+        "INSERT INTO splits (slug, name, admin_pw_hash, last_activity_at, expires_at, created_at, capacity) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        (slug, name, pw_hash, t, t + TTL, t, body.size),
+    ).fetchone()["id"]
+    ids = [con.execute("INSERT INTO members (split_id, name, upi_id) VALUES (?, ?, ?) RETURNING id",
+                       (sid, m.name, enc(m.upi_id))).fetchone()["id"] for m in body.members]
+    if pw_hash:  # the admin password is also the admin's own member password
+        con.execute("UPDATE members SET pw_hash = ? WHERE id = ?", (pw_hash, ids[0]))
+    con.execute("UPDATE splits SET admin_member_id = ? WHERE id = ?", (ids[0], sid))
+    log(con, sid, "created", None, {"name": name})
+    return slug, admin_token(sid, pw_hash), sid, ids[0]
+
+
+def money_of(con, split_id):
+    """(spent, balances) of a split's live expenses, without loading everything read() returns."""
+    ex = {}
+    for r in con.execute("SELECT e.id, e.paid_by, e.amount_paise, e.kind, sh.member_id, sh.share_paise FROM expenses e "
+                         "JOIN shares sh ON sh.expense_id = e.id WHERE e.split_id = ? AND e.deleted = 0", (split_id,)):
+        ex.setdefault(r["id"], (r["paid_by"], r["amount_paise"], r["kind"], {}))[3][r["member_id"]] = r["share_paise"]
+    spent = sum(a for _, a, kind, _ in ex.values() if kind == "expense")
+    return spent, money.balances(member_ids(con, split_id), [(p, a, sh) for p, a, _, sh in ex.values()])
+
+
+def set_deleted(con, split_id, e, deleted, user=None):
+    con.execute("UPDATE expenses SET deleted = ?, version = version + 1 WHERE id = ?", (int(deleted), e["id"]))
+    log(con, split_id, "deleted" if deleted else "restored", e["id"],
+        {"description": e["description"], "amount_paise": e["amount_paise"]}, user)
+
+
+def upi_link(upi_id, name, amount_paise, note):
+    # Same format as upiLink() in split.js. %20 not +, some UPI apps don't decode +.
+    return "upi://pay?" + urlencode({
+        "pa": upi_id, "pn": name, "am": f"{amount_paise // 100}.{amount_paise % 100:02d}", "cu": "INR", "tn": note[:50],
+    }, safe="@", quote_via=quote)

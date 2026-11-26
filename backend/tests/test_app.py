@@ -6,7 +6,7 @@ os.environ["CRON_SECRET"] = "s3cret"
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import money  # noqa: E402
+from app.services import money  # noqa: E402
 from app.main import app  # noqa: E402
 
 
@@ -159,7 +159,7 @@ def test_upi_encrypted_at_rest():
 
 
 def test_qr():
-    from app.main import upi_link
+    from app.services.splits import upi_link
     assert upi_link("a@ybl", "Aman K", 12345, "Goa trip") == "upi://pay?pa=a@ybl&pn=Aman%20K&am=123.45&cu=INR&tn=Goa%20trip"
     with TestClient(app, client=("10.0.0.3", 1)) as c:
         slug = c.post("/api/splits", json={"name": "Q", "members": [
@@ -172,7 +172,8 @@ def test_qr():
 
 def test_lifetime():
     from app import db
-    from app.main import GRACE, TTL, now
+    from app.core.config import GRACE, TTL
+    from app.utils import now
 
     def age(slug, seconds):  # pretend the split was created `seconds` ago
         con = db.connect()
@@ -301,7 +302,10 @@ from types import SimpleNamespace  # noqa: E402
 import jwt  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
 
-from app import main  # noqa: E402
+from app import db  # noqa: E402
+from app.api.routes import cron  # noqa: E402
+from app.core import config, rate_limit  # noqa: E402
+from app.services import email as mail, neon  # noqa: E402
 
 NEON = "https://ep-test.aws.neon.tech"
 KEY = Ed25519PrivateKey.generate()
@@ -319,9 +323,9 @@ def bearer(token):
 
 def use_neon(monkeypatch):
     """Our generated key stands in for Neon's published one."""
-    monkeypatch.setattr(main, "JWKS", SimpleNamespace(get_signing_key_from_jwt=lambda t: SimpleNamespace(key=KEY.public_key())))
-    monkeypatch.setattr(main, "NEON_ORIGIN", NEON)
-    monkeypatch.setattr(main, "NEON_AUTH", NEON + "/neondb/auth")
+    monkeypatch.setattr(config, "JWKS", SimpleNamespace(get_signing_key_from_jwt=lambda t: SimpleNamespace(key=KEY.public_key())))
+    monkeypatch.setattr(config, "NEON_ORIGIN", NEON)
+    monkeypatch.setattr(config, "NEON_AUTH", NEON + "/neondb/auth")
 
 
 def test_token_checks(monkeypatch):
@@ -353,7 +357,7 @@ def test_profile(monkeypatch):
         assert c.patch("/api/me", json={"name": "   "}, headers=h).status_code == 400
         # changing the name leaves the UPI ID alone, null clears it
         assert c.patch("/api/me", json={"name": " New "}, headers=h).json() == {"email": "prof@example.com", "name": "New", "upi_id": "prof@okaxis"}
-        con = main.db.connect()
+        con = db.connect()
         stored = con.execute("SELECT upi_id FROM users WHERE id = 'prof-1'").fetchone()["upi_id"]
         con.close()
         assert "okaxis" not in stored
@@ -377,7 +381,7 @@ def test_auth_proxy(monkeypatch):
         got.add_header("set-cookie", "other=1; path=/neondb/auth; HttpOnly")
         return 401, got, b'{"message":"Invalid email or password"}'
 
-    monkeypatch.setattr(main, "neon_call", fake_neon)
+    monkeypatch.setattr(neon, "neon_call", fake_neon)
     with TestClient(app) as c:
         r = c.post("/auth/sign-in/email", json={"email": "a@b.co", "password": "x"}, headers={"Origin": "https://getevenup.vercel.app"})
         # Neon's answer comes back as is, and its cookies become this site's
@@ -404,19 +408,19 @@ def test_auth_proxy(monkeypatch):
         def down(*a):
             raise ConnectionResetError
 
-        monkeypatch.setattr(main, "neon_call", down)
+        monkeypatch.setattr(neon, "neon_call", down)
         assert c.post("/auth/sign-in/email", json={}).status_code == 502
-        monkeypatch.setattr(main, "NEON_AUTH", "")
+        monkeypatch.setattr(config, "NEON_AUTH", "")
         assert c.post("/auth/sign-in/email", json={}).status_code == 503
 
 
 def test_auth_rate_limit(monkeypatch):
     use_neon(monkeypatch)
-    monkeypatch.setattr(main, "neon_call", lambda *a: (200, Message(), b"{}"))
-    main.HITS.clear()
+    monkeypatch.setattr(neon, "neon_call", lambda *a: (200, Message(), b"{}"))
+    rate_limit.HITS.clear()
     with TestClient(app) as c:
-        codes = [c.post("/auth/sign-in/email", json={}).status_code for _ in range(main.AUTH_LIMIT[0] + 1)]
-    main.HITS.clear()
+        codes = [c.post("/auth/sign-in/email", json={}).status_code for _ in range(config.AUTH_LIMIT[0] + 1)]
+    rate_limit.HITS.clear()
     assert codes[-1] == 429 and set(codes[:-1]) == {200}
 
 
@@ -431,7 +435,7 @@ def person(c, sub, email, name):
 def test_friends(monkeypatch):
     use_neon(monkeypatch)
     sent = []
-    monkeypatch.setattr(main, "send_email", lambda to, subject, text: sent.append((to, subject, text)))
+    monkeypatch.setattr(mail, "send_email", lambda to, subject, text: sent.append((to, subject, text)))
     with TestClient(app) as c:
         a, b = person(c, "f-a", "a@friends.test", "Asha"), person(c, "f-b", "b@friends.test", "Bilal")
         get = lambda h: c.get("/api/friends", headers=h).json()  # noqa: E731
@@ -488,13 +492,13 @@ def test_friends(monkeypatch):
 
 def test_friend_daily_limit(monkeypatch):
     use_neon(monkeypatch)
-    monkeypatch.setattr(main, "send_email", lambda *a: None)
+    monkeypatch.setattr(mail, "send_email", lambda *a: None)
     with TestClient(app) as c:
         h = person(c, "f-lim", "lim@friends.test", "Lim")
-        codes = [c.post("/api/friends", json={"email": f"p{i}@friends.test"}, headers=h).status_code for i in range(main.FRIEND_LIMIT[0] + 1)]
+        codes = [c.post("/api/friends", json={"email": f"p{i}@friends.test"}, headers=h).status_code for i in range(config.FRIEND_LIMIT[0] + 1)]
         assert codes[-1] == 429 and set(codes[:-1]) == {200}
         # the window ends
-        con = main.db.connect()
+        con = db.connect()
         con.execute("UPDATE rate_limits SET window_start = 0 WHERE key = 'friends:f-lim'")
         con.commit()
         con.close()
@@ -503,15 +507,15 @@ def test_friend_daily_limit(monkeypatch):
 
 def test_send_email_never_fails_a_request(monkeypatch):
     monkeypatch.delenv("RESEND_API_KEY", raising=False)
-    main.send_email("a@b.co", "s", "t")  # no key: nothing happens
+    mail.send_email("a@b.co", "s", "t")  # no key: nothing happens
     monkeypatch.setenv("RESEND_API_KEY", "k")
     monkeypatch.setenv("EMAIL_FROM", "EvenUp <hi@example.com>")
 
     def down(*a, **k):
         raise OSError
 
-    monkeypatch.setattr(main, "urlopen", down)
-    main.send_email("a@b.co", "s", "t")
+    monkeypatch.setattr(mail, "urlopen", down)
+    mail.send_email("a@b.co", "s", "t")
 
 
 def befriend(c, a, b, b_email):
@@ -524,8 +528,8 @@ def befriend(c, a, b, b_email):
 
 def test_groups(monkeypatch):
     use_neon(monkeypatch)
-    monkeypatch.setattr(main, "send_email", lambda *a: None)
-    main.HITS.clear()  # the per-IP write limit is shared by every test
+    monkeypatch.setattr(mail, "send_email", lambda *a: None)
+    rate_limit.HITS.clear()  # the per-IP write limit is shared by every test
     with TestClient(app) as c:
         o = person(c, "g-o", "o@groups.test", "Owner")
         f = person(c, "g-f", "f@groups.test", "Fatima")
@@ -562,7 +566,7 @@ def test_groups(monkeypatch):
                "shares": {str(owner_id): 450}, "kind": "payment"}
         assert c.post(f"{base}/expenses", json=pay, headers=f).status_code == 200
 
-        main.HITS.clear()
+        rate_limit.HITS.clear()
         # only the owner runs the group
         assert c.delete(f"{base}/members/{fatima}", headers=f).status_code == 403
         assert c.delete(base, headers=f).status_code == 403
@@ -603,16 +607,16 @@ def test_groups(monkeypatch):
         assert c.post(f"/api/groups/{slug}/restore", headers=f).status_code == 200
         assert not c.get(base, headers=f).json()["ended"]
         assert c.delete(base, headers=f).status_code == 200
-        later = main.now() + main.GRACE + 10
-        monkeypatch.setattr(main, "now", lambda: later)
+        later = cron.now() + config.GRACE + 10
+        monkeypatch.setattr(cron, "now", lambda: later)
         assert c.post("/cron/cleanup", headers={"X-Cron-Secret": "s3cret"}).json()["deleted"] == 1
         assert c.get(base, headers=f).status_code == 404
 
 
 def test_group_invites_and_leaving(monkeypatch):
     use_neon(monkeypatch)
-    monkeypatch.setattr(main, "send_email", lambda *a: None)
-    main.HITS.clear()
+    monkeypatch.setattr(mail, "send_email", lambda *a: None)
+    rate_limit.HITS.clear()
     with TestClient(app) as c:
         o = person(c, "l-o", "o@life.test", "Olu")
         f = person(c, "l-f", "f@life.test", "Fern")
@@ -664,8 +668,8 @@ def test_group_invites_and_leaving(monkeypatch):
 def test_group_adds_accounts_by_email(monkeypatch):
     use_neon(monkeypatch)
     sent = []
-    monkeypatch.setattr(main, "send_email", lambda to, subject, text: sent.append((to, subject)))
-    main.HITS.clear()
+    monkeypatch.setattr(mail, "send_email", lambda to, subject, text: sent.append((to, subject)))
+    rate_limit.HITS.clear()
     with TestClient(app) as c:
         o = person(c, "e-o", "o@email.test", "Omar")
         x = person(c, "e-x", "x@email.test", "Xena")  # has an account, not a friend
@@ -681,7 +685,7 @@ def test_group_adds_accounts_by_email(monkeypatch):
 
 def test_tabs_follow_your_account(monkeypatch):
     use_neon(monkeypatch)
-    main.HITS.clear()
+    rate_limit.HITS.clear()
     with TestClient(app) as c:
         a = person(c, "t-a", "a@tabs.test", "Asha")
         b = person(c, "t-b", "b@tabs.test", "Bilal")

@@ -1,0 +1,7 @@
+.git
+.venv
+mobile
+tests
+*.db
+.env*
+__pycache__

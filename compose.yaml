@@ -1,0 +1,25 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: evenup
+      POSTGRES_PASSWORD: evenup
+      POSTGRES_DB: evenup
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:  # the app creates its tables on import, so it must wait for Postgres
+      test: ["CMD-SHELL", "pg_isready -U evenup"]
+      interval: 2s
+      retries: 15
+  api:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      DATABASE_URL: postgresql://evenup:evenup@db:5432/evenup
+    env_file:  # optional: NEON_AUTH_BASE_URL, UPI_KEY, SECRET_KEY, RESEND_API_KEY, EMAIL_FROM, CRON_SECRET
+      - path: .env
+        required: false
+    depends_on:
+      db: {condition: service_healthy}
+volumes:
+  pgdata:

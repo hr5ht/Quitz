@@ -108,12 +108,15 @@ Runs on Vercel (`sin1`) with a Neon Postgres database. The Vercel project's Root
 
 ## Tests
 
-`backend/tests/test_app.py` has 26 tests covering the API end to end (tabs, passwords, groups, friends, sign-in, undo, expiry, rate limits) and the money math.
+`backend/tests/test_app.py` has 27 tests covering the API end to end (tabs, passwords, groups, friends, sign-in, undo, expiry, rate limits) and the money math.
 
-The money math also has a seeded random test, `test_money_random`: **10,000 random groups of 2–50 members, 105,585 random equal splits.** For every one it checks that the shares add up to the exact total and differ by at most one paisa, that balances sum to zero, and that settling takes at most N−1 transfers and leaves everyone at zero. The seed is fixed, so every run checks the same cases.
+Two of them are about the money math:
+
+- `test_settle_edge_cases`: **50 worst-case groups, 1 to 50 members.** One person paid for everyone and every debt is different, so nothing cancels out. Each needs exactly N−1 transfers, which shows the bound is tight.
+- `test_money_random`: **1,000 seeded random equal splits** in 100 groups of 2–50 members. Every split must add up to the exact total with shares at most one paisa apart, balances must sum to zero, and every group must settle in at most N−1 transfers with everyone at zero. The seed is fixed, so every run checks the same cases.
 
 ```bash
-cd backend && uv run pytest -s -k money_random   # prints the split count
+cd backend && uv run pytest -k "settle or money"
 ```
 
 ## Project structure

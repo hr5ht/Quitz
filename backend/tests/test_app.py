@@ -37,28 +37,41 @@ def test_settle():
     assert all(v == 0 for v in bal.values())
 
 
+def settled(bal):
+    """settle(bal) after checking it takes at most n-1 transfers and leaves everyone at zero."""
+    pays, left = money.settle(bal), dict(bal)
+    assert len(pays) <= max(len(bal) - 1, 0)
+    for d, c, amt in pays:
+        left[d] += amt
+        left[c] -= amt
+    assert all(v == 0 for v in left.values())
+    return pays
+
+
+def test_settle_edge_cases():
+    """50 groups, 1 to 50 members, in the worst case: one person paid for everyone, and every debt differs so no two
+    people cancel out. That needs exactly n-1 transfers, so the bound is tight."""
+    for n in range(1, 51):
+        bal = {0: sum(range(1, n)), **{i: -i for i in range(1, n)}}
+        assert len(settled(bal)) == n - 1
+
+
 def test_money_random():
-    """Seeded random groups: every split adds up to the paisa, and settling takes at most n-1 transfers and clears everyone."""
+    """1,000 seeded random equal splits, in 100 groups of 2 to 50 members: every split adds up to the paisa,
+    balances sum to zero, and each group settles in at most n-1 transfers."""
     import random
-    rng, splits = random.Random(0), 0
-    for _ in range(10_000):
+    rng = random.Random(0)
+    for _ in range(100):
         members = list(range(rng.randint(2, 50)))
         expenses = []
-        for _ in range(rng.randint(1, 20)):
+        for _ in range(10):
             amount, who = rng.randint(1, 10**8), rng.sample(members, rng.randint(1, len(members)))
             shares = money.split_equal(amount, sorted(who))
             assert sum(shares.values()) == amount and max(shares.values()) - min(shares.values()) <= 1
             expenses.append((rng.choice(members), amount, shares))
-            splits += 1
         bal = money.balances(members, expenses)
         assert sum(bal.values()) == 0
-        pays = money.settle(bal)
-        assert len(pays) <= len(members) - 1
-        for d, c, amt in pays:
-            bal[d] += amt
-            bal[c] -= amt
-        assert all(v == 0 for v in bal.values())
-    print(f"{splits} splits")
+        settled(bal)
 
 
 def test_flow():

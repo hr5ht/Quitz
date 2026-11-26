@@ -1,0 +1,151 @@
+# EvenUp
+
+A bill-splitting app for India: open a tab, share one link, add what everyone paid, and EvenUp works out the fewest payments and opens your UPI app with the amount filled in. The rule it is built around: **the money always adds up to the paisa.**
+
+Python · FastAPI · PostgreSQL · uv · Docker · Expo (React Native)
+
+Live: https://getevenup.vercel.app
+
+> **Disclaimer:** the website in `frontend/` and the Expo app in `mobile/` are AI-generated and exist only to show the backend working. The project is the backend in `backend/`: the API, the database design and the money math.
+
+## What it does
+
+There are two kinds of split:
+
+- **Tabs** need no account. Whoever opens one shares the link, and anyone with it can join, add expenses and settle up. A tab is open for 48 hours, read-only for 24 more so people can check the summary, then deleted.
+- **Groups** are for people who split again and again (a flat, a team, a family). They belong to signed-in accounts, are private to their members, and never expire. Members are added from your friends or by email; someone without an account gets an invite and a place that becomes theirs when they sign up.
+
+How the main problems are solved:
+
+- **No rounding drift.** Every amount is stored and computed as whole integer paise (`BIGINT`), never floats. An equal split gives everyone `total // n` and the first `total % n` members, in id order, one paisa more, so shares always sum exactly to the total.
+- **Fewest payments.** Balances are netted per member, then settled greedily: exact matches first (one payment clears two people), then the largest debtor pays the largest creditor. That takes at most N−1 transfers for N members, against up to N(N−1)/2 if every pair settled separately. The true minimum is NP-hard, so this is a bound, not an optimum.
+- **Unguessable links.** A tab's URL carries a 128-bit random slug. Groups answer `404` to anyone who isn't a member, so a route can't leak one.
+- **Optional passwords.** A tab can be password protected: the creator sets the admin password and each member picks their own the first time they choose their name. Passwords are hashed with scrypt (n=2¹⁴, r=8, p=1, 16-byte salt), and sessions are HMAC tokens tied to the hash, so changing a password logs old sessions out.
+- **UPI IDs encrypted at rest** with Fernet, and hidden once a tab has ended. A UPI ID can only be changed by its member or the admin, so nobody can swap in their own and collect someone else's payments.
+- **Safe concurrent edits.** Each expense has a version number; an edit only applies if nobody changed it since the client loaded it, otherwise it gets `409`. Every change is logged, and the latest change to an expense can be undone.
+- **Rate limits** on creating tabs, writes, password guesses, sign-ins and friend requests. Limits that must hold across serverless instances are kept in Postgres.
+- **Staged expiry.** Every tab route checks the expiry against the database row, and a daily cron job deletes what has passed its read-only day.
+
+Sign-in uses [Neon Auth](https://neon.com/docs/auth/overview). The backend proxies it so the session cookie stays on this site, and verifies its EdDSA tokens itself.
+
+## Installation
+
+### With Docker (one command)
+
+Needs [Docker](https://www.docker.com/). From the repo root:
+
+```bash
+docker compose up --build
+```
+
+This starts two containers:
+
+- **db**: PostgreSQL 17 on `localhost:5432` (user, password and database all `evenup`), with its data in a Docker volume.
+- **api**: the backend and website on http://localhost:8000. It waits for Postgres to be ready, then creates its tables.
+
+No `.env` is needed for tabs. To turn on sign-in and email, add a `.env` at the repo root (see [Configuration](#configuration)); Compose reads it if it's there.
+
+```bash
+docker compose up --build -d     # same, in the background
+docker compose stop              # stop, keep everything
+docker compose down -v           # remove the containers and wipe the database
+```
+
+### For development (app on your machine)
+
+Needs [uv](https://docs.astral.sh/uv/), which installs Python 3.12 and the exact package versions from `backend/uv.lock`.
+
+```bash
+cd backend
+uv sync                                       # creates .venv with app + dev dependencies
+uv run uvicorn app.main:app --reload          # SQLite in backend/evenup.db, no setup
+```
+
+To use Postgres instead, start only the database and point the app at it:
+
+```bash
+docker compose up -d db
+cd backend
+DATABASE_URL=postgresql://evenup:evenup@localhost:5432/evenup uv run uvicorn app.main:app --reload
+```
+
+The api container and a local `uvicorn` both use port 8000, so run one at a time. Other commands, from `backend/`:
+
+```bash
+uv run pytest                  # tests, on a throwaway SQLite file
+uv run --env-file ../.env ...  # run anything with your .env loaded
+uv add <package>               # add a dependency
+```
+
+### Mobile app
+
+The Expo app in `mobile/` talks to the same API. It uses the live site unless `EXPO_PUBLIC_API_URL` says otherwise:
+
+```bash
+cd mobile
+npm install
+EXPO_PUBLIC_API_URL=http://<your-computer's-LAN-IP>:8000 npx expo start
+```
+
+A phone can't reach `localhost` on your computer, so use its LAN address.
+
+### Configuration
+
+All optional for local use. The app warns and uses insecure dev keys when the secrets are missing.
+
+| Variable | What it does |
+|---|---|
+| `DATABASE_URL` | Postgres connection string. Unset: SQLite at `EVENUP_DB` (default `evenup.db`) |
+| `SECRET_KEY` | Signs tab sessions. Set it in production |
+| `UPI_KEY` | Fernet key for UPI IDs (`Fernet.generate_key()`). Set it in production, and never change it: old IDs can't be read with a new key |
+| `NEON_AUTH_BASE_URL` | Neon Auth URL from the Neon Console. Unset: sign-in and groups are off |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Friend and group emails via Resend. Unset: no emails are sent |
+| `CRON_SECRET` | Guards `/cron/cleanup`. Vercel Cron sends it |
+
+### Deployment
+
+Runs on Vercel (`sin1`) with a Neon Postgres database. The Vercel project's Root Directory is `backend`, and the build step in `backend/pyproject.toml` copies `frontend/` into it so the deployed app can serve it. `backend/vercel.json` also schedules the daily cleanup. Tables are created on the first cold start, so there's no migration step.
+
+## Tests
+
+`backend/tests/test_app.py` has 26 tests covering the API end to end (tabs, passwords, groups, friends, sign-in, undo, expiry, rate limits) and the money math.
+
+The money math also has a seeded random test, `test_money_random`: **10,000 random groups of 2–50 members, 105,585 random equal splits.** For every one it checks that the shares add up to the exact total and differ by at most one paisa, that balances sum to zero, and that settling takes at most N−1 transfers and leaves everyone at zero. The seed is fixed, so every run checks the same cases.
+
+```bash
+cd backend && uv run pytest -s -k money_random   # prints the split count
+```
+
+## Project structure
+
+```
+.
+├── backend/
+│   ├── app/
+│   │   ├── main.py              the app: middleware (security headers, rate limits), routers, /static
+│   │   ├── core/                config and limits, security (scrypt, HMAC tokens, Fernet), rate limiting
+│   │   ├── db.py                Postgres or SQLite, the schema, get_db()
+│   │   ├── schemas.py           Pydantic request models
+│   │   ├── services/            business logic
+│   │   │   ├── money.py         split_equal, balances, settle
+│   │   │   ├── splits.py        loading tabs, permissions, shares, the activity log
+│   │   │   ├── groups.py        group membership and invites
+│   │   │   ├── friends.py       friend requests
+│   │   │   ├── neon.py          Neon Auth proxy helpers
+│   │   │   └── email.py         Resend
+│   │   └── api/
+│   │       ├── deps.py          current_user, maybe_user
+│   │       └── routes/          pages, auth, me, friends, groups, splits, cron
+│   ├── tests/
+│   ├── Dockerfile               uv, locked deps
+│   ├── pyproject.toml
+│   ├── uv.lock
+│   └── vercel.json
+├── frontend/                    the website (AI-generated, plain HTML, CSS and JS), served by the backend
+│                                (copied into backend/ during the Vercel build)
+├── mobile/                      the Expo app (AI-generated)
+├── compose.yaml                 db and api: the one-command setup
+└── .dockerignore
+```
+
+Requests flow one way: `api/routes/` call `services/`, which use `db` and `core/`. `core/` imports none of the layers above it.

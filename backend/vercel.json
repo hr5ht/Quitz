@@ -1,6 +1,6 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
   "regions": ["sin1"],
-  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }],
-  "functions": { "api/index.py": { "includeFiles": "../frontend/**" } },
   "crons": [{ "path": "/cron/cleanup", "schedule": "0 3 * * *" }]
 }

@@ -72,7 +72,7 @@ DATABASE_URL=postgresql://evenup:evenup@localhost:5432/evenup uv run uvicorn app
 The api container and a local `uvicorn` both use port 8000, so run one at a time. Other commands, from `backend/`:
 
 ```bash
-uv run pytest                  # tests, on a throwaway SQLite file
+uv run pytest -q -s            # the money tests, with what each one verified
 uv run --env-file ../.env ...  # run anything with your .env loaded
 uv add <package>               # add a dependency
 ```
@@ -108,15 +108,13 @@ Runs on Vercel (`sin1`) with a Neon Postgres database. The Vercel project's Root
 
 ## Tests
 
-`backend/tests/test_app.py` has 27 tests covering the API end to end (tabs, passwords, groups, friends, sign-in, undo, expiry, rate limits) and the money math.
+`backend/tests/test_money.py` checks the money math, and GitHub Actions runs it on every push to `main` and every pull request (`.github/workflows/tests.yml`). Each test prints what it verified:
 
-Two of them are about the money math:
-
-- `test_settle_edge_cases`: **50 worst-case groups, 1 to 50 members.** One person paid for everyone and every debt is different, so nothing cancels out. Each needs exactly N−1 transfers, which shows the bound is tight.
-- `test_money_random`: **1,000 seeded random equal splits** in 100 groups of 2–50 members. Every split must add up to the exact total with shares at most one paisa apart, balances must sum to zero, and every group must settle in at most N−1 transfers with everyone at zero. The seed is fixed, so every run checks the same cases.
+- **50 edge-case groups (sizes 2–50)** settle within N−1 transfers, 9 for 10 members. At every size it uses the worst case, where one person paid for everyone and no two debts cancel, which needs exactly N−1, so the bound is tight. The 50th group is already even and needs none.
+- **1,000 seeded random splits**, run through the same code the API uses, each add up to the exact total in whole paise, with the `total mod n` extra paise on the lowest member ids.
 
 ```bash
-cd backend && uv run pytest -k "settle or money"
+cd backend && uv run pytest -q -s
 ```
 
 ## Project structure
@@ -139,7 +137,7 @@ cd backend && uv run pytest -k "settle or money"
 │   │   └── api/
 │   │       ├── deps.py          current_user, maybe_user
 │   │       └── routes/          pages, auth, me, friends, groups, splits, cron
-│   ├── tests/
+│   ├── tests/               test_money.py: the settlement and paise guarantees
 │   ├── Dockerfile               uv, locked deps
 │   ├── pyproject.toml
 │   ├── uv.lock
@@ -147,6 +145,7 @@ cd backend && uv run pytest -k "settle or money"
 ├── frontend/                    the website (AI-generated, plain HTML, CSS and JS), served by the backend
 │                                (copied into backend/ during the Vercel build)
 ├── mobile/                      the Expo app (AI-generated)
+├── .github/workflows/tests.yml  runs the tests with uv on every push and pull request
 ├── compose.yaml                 db and api: the one-command setup
 └── .dockerignore
 ```

@@ -145,14 +145,10 @@ $("group-form").onsubmit = async (ev) => {
   // Signed out, Home is a plain landing page (no bottom bar), with the tabs this browser opened under it.
   for (const id of ["landing", "landing-more", "landing-graph", "landing-trust", "landing-faq", "landing-groups"]) $(id).hidden = false;
   document.body.classList.add("landing");
-  // The sample receipt prints when it scrolls into view (on phones it starts below the fold), and again on request.
-  // Without this script the receipt just sits there, fully printed.
-  const printer = $("printer");
-  const print = () => { printer.classList.remove("printing"); void printer.offsetWidth; printer.classList.add("printing"); };
-  $("reprint").onclick = print;
+  // The ticks and the stamp play once the receipt scrolls into view (on phones it starts below the fold).
   new IntersectionObserver((seen, obs) => {
-    if (seen[0].isIntersecting) { print(); obs.disconnect(); }
-  }, { threshold: 0.4 }).observe(printer);
+    if (seen[0].isIntersecting) { $("printer").classList.add("printing"); obs.disconnect(); }
+  }, { threshold: 0.4 }).observe($("printer"));
   $("list-title").textContent = "Your tabs";
   const rows = await localTabs();
   $("list-sec").hidden = !rows.length;

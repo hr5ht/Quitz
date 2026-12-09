@@ -15,8 +15,8 @@ const wide = matchMedia("(min-width: 1024px)");
 const tilesHome = $("tiles").parentNode; // the bill's column; they are its last three children
 function placeTop() {
   const share = document.querySelector('.top [data-open="share-sheet"]');
-  if (wide.matches) { share.before($("tiles"), $("upi-line")); document.querySelector(".top").append($("upi-form")); }
-  else { tilesHome.append($("tiles"), $("upi-line"), $("upi-form")); }
+  if (wide.matches) share.before($("tiles"), $("upi-line"));
+  else tilesHome.append($("tiles"), $("upi-line"));
   if (data) renderYou();
 }
 placeTop(); wide.addEventListener("change", placeTop);
@@ -211,35 +211,29 @@ function claim() {
   authed("POST", `${base}/claim`, { member_id: identity.me }, identity.token ? { "X-Member-Token": identity.token } : {}).catch(() => {});
 }
 
-let upiEditing = false; // the saved UPI ID's Edit was tapped
-let upiFor; // whose UPI form is showing
+let upiFor; // whose UPI ID the window was last filled for
 
 function renderYou() {
   const me = known() ? member(identity.me) : null;
   // Switched to someone else: their form starts empty, not with the last person's typing.
   if ((me && me.id) !== upiFor) {
     upiFor = me && me.id;
-    upiEditing = false;
-    $("my-upi").value = "";
-    $("upi-error").textContent = "";
+    $("upi-sheet").close();
   }
   $("you-text").replaceChildren(me ? me.name : "Who are you?", isAdmin() ? el("span", { className: "role", textContent: data.group ? " · owner" : " · admin" }) : "");
   $("you-avatar").hidden = !me;
   if (me) $("you-avatar").textContent = initials(me.name);
-  // Phones: saved shows one line with Edit; not saved yet, or editing, shows the form.
-  // Desktop: the line stays in the top bar (Add or Edit) and the form drops down only while editing.
+  // One line everywhere (the top bar on a computer, under the bill on a phone): your ID with Edit, or a nudge with Add.
+  // Either opens the UPI window.
   const saved = !!(me && me.upi_id);
-  const top = wide.matches;
-  $("upi-line").hidden = top ? !me : !saved || upiEditing;
+  $("upi-line").hidden = !me;
+  $("upi-line").classList.toggle("empty", !saved);
   $("upi-line-id").textContent = saved ? me.upi_id : "Add your UPI ID";
   $("upi-edit").textContent = saved ? "Edit" : "Add";
-  $("upi-form").hidden = !me || (top ? !upiEditing : saved && !upiEditing);
-  $("upi-cancel").hidden = !upiEditing;
   // Signed in, your UPI ID comes from your profile and is changed there, not here.
   const fromProfile = data.group || signedIn();
   $("upi-edit").hidden = fromProfile;
   if (fromProfile) {
-    $("upi-form").hidden = true;
     $("upi-line").hidden = !me;
     $("upi-line-id").textContent = saved ? me.upi_id : "Add it in your profile";
     if (me && !data.group) useProfileUpi(me);
@@ -262,21 +256,21 @@ async function useProfileUpi(me) {
 }
 
 $("upi-edit").onclick = () => {
-  upiEditing = true;
-  $("my-upi").value = member(identity.me).upi_id || "";
+  const me = member(identity.me);
+  $("my-upi").value = me.upi_id || "";
+  $("upi-for-name").textContent = me.name;
+  $("upi-title").textContent = me.upi_id ? "Change your UPI ID" : "Add your UPI ID";
   $("upi-error").textContent = "";
-  renderYou();
+  $("upi-sheet").showModal();
   $("my-upi").focus();
 };
-$("upi-cancel").onclick = () => { upiEditing = false; renderYou(); };
-$("upi-form").onkeydown = (ev) => { if (ev.key === "Escape" && upiEditing) $("upi-cancel").click(); };
 
 $("upi-form").onsubmit = async (ev) => {
   ev.preventDefault();
   $("upi-error").textContent = "";
   try {
     await call("PUT", `${base}/members/${identity.me}/upi`, { upi_id: $("my-upi").value.trim() });
-    upiEditing = false;
+    $("upi-sheet").close();
     await load();
     toast("UPI ID saved");
   } catch (err) {
@@ -992,88 +986,147 @@ $("download-png").onclick = async (ev) => {
   const button = ev.currentTarget;
   button.disabled = true;
   try {
-    // A compact receipt on paper: ink and grey, green only for money coming back.
-    // Balances only, plus every recorded payment so anyone can check it.
-    const W = 600, PAD = 32;
-    const C = { bg: "#fffdf8", text: "#1f1b16", muted: "#7b7266", line: "#d9d0c1", accent: "#15803d" };
+    // The tab's receipt, drawn on a canvas: the page's own paper, fonts and colours, zigzag torn edges top and bottom.
+    const css = getComputedStyle(document.documentElement), v = (n) => css.getPropertyValue(n).trim();
+    const C = { bg: v("--bg"), paper: v("--paper"), ink: v("--paper-ink"), muted: v("--paper-2"), rule: v("--rule"), pos: v("--pos-p"), neg: v("--neg-p") };
+    const MONO = v("--mono"), DISPLAY = v("--display");
+    await Promise.all([`400 14px ${MONO}`, `800 26px ${DISPLAY}`].map((f) => document.fonts.load(f)));
+    const logo = await new Promise((done) => {
+      const img = new Image();
+      img.onload = () => done(img);
+      img.onerror = () => done(null); // no logo, just the word
+      img.src = `/static/${document.documentElement.classList.contains("dark") ? "logo" : "logo-ink"}.svg`;
+    });
     const money = (p) => rupees(p).replace(/\.00$/, ""); // ₹650, not ₹650.00
+    const signed = (p) => (p > 0 ? "+" : p < 0 ? "−" : "") + money(Math.abs(p));
     const expenses = liveExpenses();
     const total = expenses.reduce((a, e) => a + e.amount_paise, 0);
     const payments = data.expenses.filter((e) => !e.deleted && e.kind === "payment").reverse();
     const payee = (e) => Number(Object.keys(e.shares)[0]);
-    const people = data.members.map((m) => ({
-      name: m.name,
-      balance: data.balances[m.id] || 0,
-      // Who still pays whom, from both ends: "pays Riya" under Aman, "gets from Aman" under Riya.
-      lines: data.settlement.filter((p) => p.from === m.id).map((p) => [`pays ${nameOf(p.to)}`, p.amount_paise])
-        .concat(data.settlement.filter((p) => p.to === m.id).map((p) => [`gets from ${nameOf(p.from)}`, p.amount_paise])),
-    }));
+    const code = location.pathname.split("/").pop().slice(0, 8).toUpperCase();
+    const when = new Date().toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+
+    const W = 576, M = 36, X0 = M, X1 = W - M, P = 32, L = X0 + P, R = X1 - P, T = 16, D = 9; // 512 wide paper: 32 teeth of 16px
 
     // Drawn twice: once to measure the height, once for real.
     const draw = (ctx, H) => {
-      const font = (size, weight = 400) => (ctx.font = `${weight} ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`);
-      // Returns the width drawn, so a label can sit just left of a right-aligned amount.
-      const text = (str, x, y, color, size, weight = 400, align = "left") => {
-        font(size, weight);
+      const font = (size, weight = 400, family = MONO) => (ctx.font = `${weight} ${size}px ${family}`);
+      const text = (str, x, y, color, size = 14, weight = 400, align = "left", family = MONO) => {
+        font(size, weight, family);
         ctx.fillStyle = color;
         ctx.textAlign = align;
         ctx.fillText(str, x, y);
         return ctx.measureText(str).width;
       };
-      const rule = () => { y += 20; ctx.fillStyle = C.line; ctx.fillRect(PAD, y, W - 2 * PAD, 1); };
-      const heading = (str) => { y += 30; text(str, PAD, y, C.muted, 12, 600); y += 2; };
-      const R = W - PAD;
+      // One receipt line: label on the left (shortened to fit), value on the right.
+      const row = (left, right, lc = C.ink, rc = lc, size = 14, gap = 23) => {
+        y += gap;
+        const w = text(right, R, y, rc, size, 400, "right");
+        font(size);
+        text(fit(ctx, left, R - L - w - 16), L, y, lc, size);
+        return w;
+      };
+      const rule = () => {
+        y += 18;
+        ctx.strokeStyle = C.rule; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(L, y + 0.5); ctx.lineTo(R, y + 0.5); ctx.stroke();
+        ctx.setLineDash([]);
+        y += 4;
+      };
+      const label = (str) => { y += 24; text(str, L, y, C.muted, 12); y -= 2; };
 
+      // the table, then the paper with zigzag torn edges and a soft shadow
       ctx.fillStyle = C.bg;
       ctx.fillRect(0, 0, W, H);
+      ctx.beginPath();
+      ctx.moveTo(X0, M + D);
+      for (let x = X0; x < X1; x += T) { ctx.lineTo(x + T / 2, M); ctx.lineTo(x + T, M + D); }
+      ctx.lineTo(X1, H - M - D);
+      for (let x = X1; x > X0; x -= T) { ctx.lineTo(x - T / 2, H - M); ctx.lineTo(x - T, H - M - D); }
+      ctx.closePath();
+      ctx.save();
+      ctx.shadowColor = "rgb(0 0 0 / .35)"; ctx.shadowBlur = 32; ctx.shadowOffsetY = 14;
+      ctx.fillStyle = C.paper; ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = C.rule; ctx.lineWidth = 1; ctx.stroke();
 
-      let y = PAD + 26;
-      font(28, 700);
-      text(fit(ctx, data.name, W - 2 * PAD), PAD, y, C.text, 28, 700);
+      // quitz, centred, with its mark and line
+      let y = M + D + 44;
+      font(28, 800, DISPLAY);
+      const word = ctx.measureText("quitz").width, mark = logo ? 28 + 10 : 0;
+      const bx = W / 2 - (mark + word) / 2;
+      if (logo) ctx.drawImage(logo, bx, y - 24, 28, 28);
+      text("quitz", bx + mark, y, C.ink, 28, 800, "left", DISPLAY);
       y += 24;
-      const date = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-      text(`${date} · ${money(total)} spent · ${plural(expenses.length, "expense")} · ${plural(people.length, "person").replace("persons", "people")}`,
-        PAD, y, C.muted, 14);
+      text("Split it. Settle it. Call it quits.", W / 2, y, C.muted, 12, 400, "center");
+
       rule();
+      font(14);
+      row("No.", `#${code}`, C.muted, C.ink);
+      row("Tab", fit(ctx, data.name, R - L - 120), C.muted, C.ink);
+      row("Printed", when, C.muted, C.ink);
+      row("People", String(data.members.length), C.muted, C.ink);
 
-      heading("BALANCES");
-      for (const p of people) {
-        y += 28;
-        const b = p.balance;
-        let right = b ? text(money(Math.abs(b)), R, y, b > 0 ? C.accent : C.text, 16, 700, "right") : text("settled", R, y, C.muted, 14, 400, "right");
-        if (b) right += 6 + text(b > 0 ? "gets back" : "owes", R - right - 6, y, C.muted, 13, 400, "right");
-        font(16, 600);
-        text(fit(ctx, p.name, W - 2 * PAD - right - 16), PAD, y, C.text, 16, 600);
-        // Its payments hang off a thin tree line, like └ in a terminal.
-        const stem = y + 6;
-        for (const [what, amount] of p.lines) {
-          y += 22;
-          ctx.fillStyle = C.line;
-          ctx.fillRect(PAD + 5, stem, 1, y - 5 - stem);
-          ctx.fillRect(PAD + 5, y - 5, 9, 1);
-          text(what, PAD + 20, y, C.muted, 13);
-          text(money(amount), R, y, C.muted, 13, 400, "right");
-        }
-      }
-
-      if (payments.length) {
-        rule();
-        heading("PAYMENTS MADE");
-        for (const p of payments) {
-          y += 26;
-          const amount = text(money(p.amount_paise), R, y, C.text, 15, 600, "right");
-          font(15, 600);
-          text(fit(ctx, `${nameOf(p.paid_by)} paid ${nameOf(payee(p))}`, W - 2 * PAD - amount - 16), PAD, y, C.text, 15, 600);
-          y += 18;
-          text(`${payMethod(p)} · ${new Date(p.created_at * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`,
-            PAD, y, C.muted, 12);
-        }
+      rule();
+      label("BALANCES");
+      for (const m of data.members) {
+        const b = data.balances[m.id] || 0;
+        row(m.id === identity.me ? `${m.name} (you)` : m.name, b ? signed(b) : "settled", C.ink, b > 0 ? C.pos : b < 0 ? C.neg : C.muted);
       }
 
       rule();
-      y += 24;
-      text("Split with quitz", PAD, y, C.muted, 12);
-      return y + PAD - 8;
+      const w = row("Spent", money(total), C.ink, C.ink, 17, 28);
+      ctx.fillStyle = C.ink; // the total's double underline
+      ctx.fillRect(R - w, y + 6, w, 1.5);
+      ctx.fillRect(R - w, y + 10, w, 1.5);
+      y += 8;
+      row(plural(expenses.length, "expense"), "", C.muted);
+      for (const p of payments) row(`${payMethod(p)}, ${nameOf(p.paid_by)} to ${nameOf(payee(p))}`, money(p.amount_paise), C.muted);
+
+      rule();
+      const left = data.settlement;
+      label(left.length ? `SETTLE UP IN ${plural(left.length, "payment")}`.toUpperCase() : "NOBODY OWES ANYTHING");
+      for (const p of left) {
+        if (p.from === identity.me || p.to === identity.me) { // your own line, tinted like on the tab
+          ctx.save(); ctx.globalAlpha = 0.16; ctx.fillStyle = C.pos;
+          ctx.fillRect(L - 10, y + 7, R - L + 20, 23);
+          ctx.restore();
+        }
+        row(`${nameOf(p.from)} → ${nameOf(p.to)}`, money(p.amount_paise));
+      }
+
+      // the stamp: green when everyone's square, red while money is still owed
+      y += 54;
+      const stamp = left.length ? "SETTLE UP" : "ALL SQUARE", sc = left.length ? C.neg : C.pos;
+      ctx.save();
+      ctx.translate(W / 2, y);
+      ctx.rotate(-9 * Math.PI / 180);
+      font(22, 800, DISPLAY);
+      const sw = ctx.measureText(stamp).width + 32;
+      ctx.strokeStyle = sc; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(-sw / 2, -22, sw, 40, 7); ctx.stroke();
+      text(stamp, 0, 6, sc, 22, 800, "center", DISPLAY);
+      ctx.restore();
+      y += 28;
+
+      rule();
+      // A barcode made from the tab's code: decoration only, the same bars every time for the same tab.
+      y += 12;
+      let seed = [...code].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+      const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32;
+      ctx.fillStyle = C.ink;
+      for (let x = W / 2 - 120; x < W / 2 + 118;) {
+        const bw = 1 + Math.floor(rnd() * 3);
+        ctx.fillRect(x, y, bw, 46);
+        x += bw + 1 + Math.floor(rnd() * 3);
+      }
+      y += 46 + 18;
+      text(`* ${code} *`, W / 2, y, C.muted, 11, 400, "center");
+      y += 28;
+      text("Thank you for splitting with quitz", W / 2, y, C.ink, 13, 400, "center");
+      y += 19;
+      text(location.host, W / 2, y, C.muted, 11, 400, "center");
+      return y + 34 + D + M;
     };
     const H = draw(el("canvas").getContext("2d"), 0);
     const canvas = el("canvas", { width: W * 2, height: H * 2 }); // 2x, sharp on phones

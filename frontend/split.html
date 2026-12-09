@@ -72,12 +72,6 @@
       <svg class="i"><use href="/static/icons.svg#wallet"/></svg><span class="k">Your UPI ID</span><span class="grow mono" id="upi-line-id"></span>
       <button type="button" class="btn tiny" id="upi-edit">Edit</button>
     </div>
-    <form class="card stack live-only" id="upi-form" hidden>
-      <label class="label" for="my-upi">Add your UPI ID so people can pay you</label>
-      <div class="row"><input class="field grow" type="text" id="my-upi" maxlength="100" placeholder="name@bank" autocapitalize="off" spellcheck="false" required><button class="btn ink" type="submit">Save</button></div>
-      <p class="error" id="upi-error"></p>
-      <button type="button" class="link-btn" id="upi-cancel" hidden>Cancel</button>
-    </form>
 
    </div>
    <div class="col col-r">
@@ -95,6 +89,29 @@
 <div class="toast" id="toast" role="status" hidden></div>
 
 <!-- ---------- sheets ---------- -->
+
+<!-- Your UPI ID, added or changed: the same receipt-style window as opening a tab. Centred on a computer, the whole screen on a phone. -->
+<dialog class="sheet full names-sheet" id="upi-sheet" aria-labelledby="upi-title">
+  <form id="upi-form" class="sheet-form">
+    <div class="sheet-head">
+      <div class="grow"><p class="eyebrow">Get paid</p><h2 id="upi-title">Your UPI ID</h2></div>
+      <button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button>
+    </div>
+    <div class="sheet-body">
+      <p class="muted small-text">When someone owes you, Pay opens their UPI app with your ID and the amount filled in.</p>
+      <div class="g-wrap"><div class="guest-list">
+        <p class="g-meta"><span>Pay to</span><span id="upi-for-name"></span></p>
+        <div class="g-row"><span class="no"><svg class="i"><use href="/static/icons.svg#wallet"/></svg></span><input type="text" id="my-upi" maxlength="100" placeholder="name@bank" autocapitalize="off" spellcheck="false" required aria-label="Your UPI ID"></div>
+        <p class="g-fine">Looks like name@okaxis or 98xxxxxx10@ybl. Your UPI app shows it on its profile page.</p>
+      </div></div>
+      <p class="error" id="upi-error" role="alert"></p>
+    </div>
+    <div class="sheet-foot">
+      <button type="button" class="btn ghost" data-close>Cancel</button>
+      <button class="btn ink" type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog class="sheet" id="balances-sheet">
   <div class="grip"></div>

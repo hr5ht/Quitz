@@ -18,7 +18,7 @@
 .dot.neg { background: var(--neg-p); }
 
 
-.demo-note { max-width: 760px; padding: 10px 14px; border-radius: 12px; border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); color: var(--muted); font-size: 14px; line-height: 1.45; }
+.demo-note { padding: 10px 14px; border-radius: 12px; border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); color: var(--muted); font-size: 14px; line-height: 1.45; }
 .demo-note b { color: var(--accent); font-weight: 600; }
 /* the bill: a plain receipt (no printer, no logo), what you owe or get back up top, the tab's total at the foot */
 .bill .rcpt-feed { margin-top: 0; }
@@ -43,6 +43,10 @@
 
 .upi-line { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 6px 0 16px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface); font-size: 14px; }
 .upi-line > .i { color: var(--accent); }
+/* no UPI ID yet: the line asks for one, so people who owe you can pay */
+.upi-line.empty { border: 1.5px dashed color-mix(in srgb, var(--accent) 60%, transparent); }
+.upi-line.empty .grow { color: var(--accent); font-family: var(--sans); font-weight: 500; }
+.upi-line.empty #upi-edit { background: var(--accent); color: var(--accent-text); border-color: transparent; }
 .upi-line .k { color: var(--muted); }
 .upi-line .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; padding-right: 6px; }
 

@@ -4,7 +4,7 @@ A bill-splitting app for India: open a tab, share one link, add what everyone pa
 
 Python · FastAPI · PostgreSQL · uv · Docker · Expo (React Native)
 
-Live: https://getevenup.vercel.app
+Live: https://evenup.harshitgarg.co.in
 
 > **Disclaimer:** the website in `frontend/` and the Expo app in `mobile/` are AI-generated and exist only to show the backend working. The project is the backend in `backend/`: the API, the database design and the money math.
 

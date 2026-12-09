@@ -23,7 +23,7 @@ AUTH_LIMIT = (20, 900)  # sign-ins, sign-ups and reset emails per IP. Neon Auth 
 FRIEND_LIMIT = (20, 24 * 3600)  # friend requests per user
 INVITE_LIMIT = (1, 7 * 24 * 3600)  # emails from one person to one address, so cancel-and-resend can't pester anyone
 EMAIL_RE = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
-SITE = "https://getevenup.vercel.app"
+SITE = "https://evenup.harshitgarg.co.in"
 FOREVER = 4102444800  # 1 Jan 2100: a group's expires_at, so groups never close or get cleaned up
 
 # Neon Auth owns sign-up, passwords and sessions. This is its Auth URL, from the Neon Console.

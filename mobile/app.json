@@ -12,7 +12,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "app.quicktab.mobile",
       "associatedDomains": [
-        "applinks:getevenup.vercel.app"
+        "applinks:evenup.harshitgarg.co.in"
       ]
     },
     "android": {
@@ -31,7 +31,7 @@
           "data": [
             {
               "scheme": "https",
-              "host": "getevenup.vercel.app",
+              "host": "evenup.harshitgarg.co.in",
               "pathPrefix": "/g/"
             }
           ],

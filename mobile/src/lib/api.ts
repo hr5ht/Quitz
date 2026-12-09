@@ -2,7 +2,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 // Production by default; EXPO_PUBLIC_API_URL=http://<your-lan-ip>:8000 for the local server.
-export const BASE = (process.env.EXPO_PUBLIC_API_URL || "https://getevenup.vercel.app").replace(/\/$/, "");
+export const BASE = (process.env.EXPO_PUBLIC_API_URL || "https://evenup.harshitgarg.co.in").replace(/\/$/, "");
 export const tabUrl = (slug: string) => `${BASE}/g/${slug}`;
 
 export type Member = { id: number; name: string; upi_id: string | null; has_password: boolean; invited?: boolean; account?: boolean };

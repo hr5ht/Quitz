@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 
 function savedSlugs() {
   try {
-    return Object.keys(localStorage).filter((k) => k.startsWith("evenup:")).map((k) => k.slice(7));
+    return Object.keys(localStorage).filter((k) => k.startsWith("quitz:")).map((k) => k.slice(6));
   } catch {
     return [];
   }
@@ -39,7 +39,7 @@ function show(rows, empty, box = "list", count = "n-list") {
 async function localTabs() {
   const tabs = (await Promise.all(savedSlugs().map((slug) =>
     api("GET", `/api/splits/${encodeURIComponent(slug)}`).then((t) => ({ slug, t })).catch((err) => {
-      if (err.status === 404) try { localStorage.removeItem(`evenup:${slug}`); } catch {} // gone for good: forget it too
+      if (err.status === 404) try { localStorage.removeItem(`quitz:${slug}`); } catch {} // gone for good: forget it too
       return null;
     })))).filter(Boolean);
   return tabs.map(({ slug, t }) => {
@@ -158,3 +158,16 @@ $("group-form").onsubmit = async (ev) => {
   $("list-sec").hidden = !rows.length;
   show(rows, []);
 })();
+
+// The demo button: a fresh tab filled with a sample trip, opened with admin rights on this device.
+document.getElementById("demo-btn")?.addEventListener("click", async (ev) => {
+  const b = ev.currentTarget, label = b.lastChild;
+  b.disabled = true; label.textContent = "Opening…";
+  try {
+    const d = await api("POST", "/api/demo");
+    saveIdentity(d.slug, { me: d.admin_id, adminToken: d.admin_token });
+    location.href = `/g/${d.slug}`;
+  } catch (err) {
+    b.disabled = false; label.textContent = err.status === 429 ? "Busy, try in a minute" : "Try again";
+  }
+});

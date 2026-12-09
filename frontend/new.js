@@ -3,14 +3,58 @@ const MIN = 2, MAX = 50; // same cap as the server
 let people = MIN;
 const size = () => people;
 
-// One name box per other person, kept in step with the headcount. Typed names survive resizing.
+// One numbered line per other person on the guest list, kept in step with the headcount. Typed names survive resizing.
+const pad = (n) => String(n).padStart(2, "0");
 function syncNames() {
   const box = $("members");
   while (box.children.length < size() - 1) {
-    box.append(el("input", { type: "text", placeholder: `Person ${box.children.length + 2}`, maxLength: 40, className: "field m-name" }));
+    const no = box.children.length + 2;
+    box.append(el("li", { className: "g-row" }, el("span", { className: "no", textContent: pad(no) }),
+      el("input", { type: "text", placeholder: `Person ${no}`, maxLength: 40, className: "m-name", ariaLabel: `Person ${no}'s name` })));
   }
   while (box.children.length > size() - 1) box.lastChild.remove();
+  countNames();
 }
+function countNames() {
+  const named = 1 + [...document.querySelectorAll(".m-name")].filter((i) => i.value.trim()).length;
+  $("g-count").textContent = `${named} of ${people} named`;
+}
+function openNames() {
+  $("g-you").textContent = $("my-name").value.trim();
+  $("names-go").firstChild.textContent = $("protect").checked ? "Next" : "Open tab"; // the password comes after
+  $("names-error").textContent = "";
+  countNames();
+  $("names-sheet").showModal();
+  (document.querySelector(".m-name:placeholder-shown") || $("names-go")).focus();
+}
+$("members").oninput = countNames;
+// Enter moves down the list; on the last name it opens the tab.
+$("members").onkeydown = (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const next = e.target.closest("li").nextElementSibling;
+  next ? next.querySelector("input").focus() : $("names-go").click();
+};
+$("names-close").onclick = $("names-back").onclick = () => $("names-sheet").close();
+
+// The admin password window. It opens on top of the names, so Back lands on them again.
+const pwOk = () => $("admin-password").value.length >= 4;
+function openPw() {
+  $("pw-admin").textContent = $("my-name").value.trim();
+  $("pw-error").textContent = "";
+  $("pw-sheet").showModal();
+  $("admin-password").focus();
+}
+$("admin-password").oninput = () => { $("pw-hint").classList.toggle("ok", pwOk()); $("pw-error").textContent = ""; };
+$("admin-password").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("pw-go").click(); } };
+$("pw-show").onclick = (e) => {
+  const show = $("admin-password").type === "password";
+  $("admin-password").type = show ? "text" : "password";
+  e.currentTarget.textContent = show ? "Hide" : "Show";
+  e.currentTarget.setAttribute("aria-pressed", show);
+};
+$("pw-close").onclick = $("pw-back").onclick = () => $("pw-sheet").close();
+for (const d of [$("names-sheet"), $("pw-sheet")]) d.addEventListener("click", (e) => { if (e.target === d) d.close(); }); // the dimmed backdrop
 
 function setSize(n) {
   people = Math.min(MAX, Math.max(MIN, n));
@@ -41,28 +85,31 @@ function preview() {
 $("my-name").oninput = preview;
 $("size-down").onclick = () => setSize(people - 1);
 $("size-up").onclick = () => setSize(people + 1);
-$("add-names").onchange = (e) => { $("names-box").hidden = !e.target.checked; syncNames(); };
+$("add-names").onchange = (e) => {
+  $("names-sub").textContent = e.target.checked ? "You'll type them after you tap Open tab" : "Or everyone adds themselves from the link";
+};
 function showProtect() {
   const on = $("protect").checked;
-  $("protect-box").hidden = !on;
-  $("admin-password").required = on;
   $("protect-sub").textContent = on ? "Everyone signs in with their own password" : "Off: anyone can pick any name";
   preview();
 }
-$("protect").onchange = () => { showProtect(); if ($("protect").checked) $("admin-password").focus(); };
+$("protect").onchange = showProtect;
 $("my-name").value = new URLSearchParams(location.search).get("name") || ""; // from a /new?name= link
 showProtect();
 setSize(MIN);
 
 $("create").onsubmit = async (e) => {
   e.preventDefault();
-  $("error").textContent = "";
+  // "Add names now" and "Password protect" each ask in their own window first; the last window's button opens the tab.
+  const go = e.submitter, protect = $("protect").checked;
+  if ($("add-names").checked && go !== $("names-go") && go !== $("pw-go")) return openNames();
+  if (protect && go !== $("pw-go")) return openPw();
+  const error = $("pw-sheet").open ? $("pw-error") : $("names-sheet").open ? $("names-error") : $("error");
+  $("error").textContent = $("names-error").textContent = $("pw-error").textContent = "";
+  if (protect && !pwOk()) { error.textContent = "Use at least 4 characters."; $("admin-password").focus(); return; }
   // You go first: the server makes the first member the admin. Anyone left out joins from the link.
   const others = $("add-names").checked ? [...document.querySelectorAll(".m-name")].map((i) => i.value.trim()).filter(Boolean) : [];
-  const protect = $("protect").checked;
-  const button = e.submitter;
-  let n = 1; // this browser's tabs are Tab 1, Tab 2, ...
-  try { n = Number(localStorage.getItem("tab-count")) + 1; } catch {}
+  const button = go;
   button.disabled = true;
   try {
     const { slug, admin_token, admin_id } = await api("POST", "/api/splits", {
@@ -70,9 +117,8 @@ $("create").onsubmit = async (e) => {
       size: size(),
       admin_password: protect ? $("admin-password").value : null,
       website: $("website").value,
-      name: `Tab ${n}`,
+      name: "Quick Tab",
     });
-    try { localStorage.setItem("tab-count", n); } catch {}
     // No passwords: this device opens the split as you. Protected: you sign in with your password like everyone.
     if (!protect) saveIdentity(slug, { me: admin_id, adminToken: admin_token });
     const share = `${location.origin}/g/${slug}`;
@@ -91,11 +137,13 @@ $("create").onsubmit = async (e) => {
         window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${share}`)}`, "_blank", "noopener");
       }
     };
+    $("pw-sheet").close();
+    $("names-sheet").close();
     $("create").hidden = true;
     $("created").hidden = false;
     $("slip").classList.add("opened"); // stamp the receipt
   } catch (err) {
-    $("error").textContent = err.message;
+    error.textContent = err.message;
     button.disabled = false;
   }
 };

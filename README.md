@@ -1,6 +1,6 @@
-# EvenUp
+# quitz
 
-A bill-splitting app for India: open a tab, share one link, add what everyone paid, and EvenUp works out the fewest payments and opens your UPI app with the amount filled in. The rule it is built around: **the money always adds up to the paisa.**
+A bill-splitting app for India: open a tab, share one link, add what everyone paid, and quitz works out the fewest payments and opens your UPI app with the amount filled in. The rule it is built around: **the money always adds up to the paisa.**
 
 Python · FastAPI · PostgreSQL · uv · Docker · Expo (React Native)
 
@@ -40,7 +40,7 @@ docker compose up --build
 
 This starts two containers:
 
-- **db**: PostgreSQL 17 on `localhost:5432` (user, password and database all `evenup`), with its data in a Docker volume.
+- **db**: PostgreSQL 17 on `localhost:5432` (user, password and database all `quitz`), with its data in a Docker volume.
 - **api**: the backend and website on http://localhost:8000. It waits for Postgres to be ready, then creates its tables.
 
 No `.env` is needed for tabs. To turn on sign-in and email, add a `.env` at the repo root (see [Configuration](#configuration)); Compose reads it if it's there.
@@ -58,7 +58,7 @@ Needs [uv](https://docs.astral.sh/uv/), which installs Python 3.12 and the exact
 ```bash
 cd backend
 uv sync                                       # creates .venv with app + dev dependencies
-uv run uvicorn app.main:app --reload          # SQLite in backend/evenup.db, no setup
+uv run uvicorn app.main:app --reload          # SQLite in backend/quitz.db, no setup
 ```
 
 To use Postgres instead, start only the database and point the app at it:
@@ -66,7 +66,7 @@ To use Postgres instead, start only the database and point the app at it:
 ```bash
 docker compose up -d db
 cd backend
-DATABASE_URL=postgresql://evenup:evenup@localhost:5432/evenup uv run uvicorn app.main:app --reload
+DATABASE_URL=postgresql://quitz:quitz@localhost:5432/quitz uv run uvicorn app.main:app --reload
 ```
 
 The api container and a local `uvicorn` both use port 8000, so run one at a time. Other commands, from `backend/`:
@@ -95,7 +95,7 @@ All optional for local use. The app warns and uses insecure dev keys when the se
 
 | Variable | What it does |
 |---|---|
-| `DATABASE_URL` | Postgres connection string. Unset: SQLite at `EVENUP_DB` (default `evenup.db`) |
+| `DATABASE_URL` | Postgres connection string. Unset: SQLite at `QUITZ_DB` (default `quitz.db`) |
 | `SECRET_KEY` | Signs tab sessions. Set it in production |
 | `UPI_KEY` | Fernet key for UPI IDs (`Fernet.generate_key()`). Set it in production, and never change it: old IDs can't be read with a new key |
 | `NEON_AUTH_BASE_URL` | Neon Auth URL from the Neon Console. Unset: sign-in and groups are off |

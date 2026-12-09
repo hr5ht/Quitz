@@ -543,7 +543,7 @@ export async function shareCsv(data: Tab) {
       amount(e.amount_paise), ...data.members.map((m) => (e.shares[m.id] ? amount(e.shares[m.id]) : ""))]);
   }
   rows.push([], [text("Balance (+ gets back, - owes)"), "", "", "", "", ...data.members.map((m) => amount(data.balances[m.id] || 0))]);
-  const file = new File(Paths.cache, "evenup.csv");
+  const file = new File(Paths.cache, "quitz.csv");
   if (file.exists) file.delete();
   file.create();
   file.write("﻿" + rows.map((r) => r.join(",")).join("\r\n")); // BOM so Excel reads ₹ as UTF-8

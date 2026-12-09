@@ -2,20 +2,20 @@ services:
   db:
     image: postgres:17-alpine
     environment:
-      POSTGRES_USER: evenup
-      POSTGRES_PASSWORD: evenup
-      POSTGRES_DB: evenup
+      POSTGRES_USER: quitz
+      POSTGRES_PASSWORD: quitz
+      POSTGRES_DB: quitz
     ports: ["5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:  # the app creates its tables on import, so it must wait for Postgres
-      test: ["CMD-SHELL", "pg_isready -U evenup"]
+      test: ["CMD-SHELL", "pg_isready -U quitz"]
       interval: 2s
       retries: 15
   api:
     build: {context: ., dockerfile: backend/Dockerfile}
     ports: ["8000:8000"]
     environment:
-      DATABASE_URL: postgresql://evenup:evenup@db:5432/evenup
+      DATABASE_URL: postgresql://quitz:quitz@db:5432/quitz
     env_file:  # optional: NEON_AUTH_BASE_URL, UPI_KEY, SECRET_KEY, RESEND_API_KEY, EMAIL_FROM, CRON_SECRET
       - path: .env
         required: false

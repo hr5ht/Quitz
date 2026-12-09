@@ -44,7 +44,7 @@ async function api(method, url, body, headers) {
 // Who this device is in a split: {me: member_id, adminToken}. Lives in localStorage only.
 function loadIdentity(slug) {
   try {
-    return JSON.parse(localStorage.getItem(`evenup:${slug}`)) || {};
+    return JSON.parse(localStorage.getItem(`quitz:${slug}`)) || {};
   } catch {
     return {};
   }
@@ -52,7 +52,7 @@ function loadIdentity(slug) {
 
 function saveIdentity(slug, identity) {
   try {
-    localStorage.setItem(`evenup:${slug}`, JSON.stringify(identity));
+    localStorage.setItem(`quitz:${slug}`, JSON.stringify(identity));
   } catch {
     // Private mode etc.: works for this visit, forgotten afterwards.
   }
@@ -60,6 +60,7 @@ function saveIdentity(slug, identity) {
 
 // Only for choosing Sign in or Dashboard on the landing page. The session itself is an HttpOnly cookie.
 function signedIn() {
+  return false; // accounts are switched off for now (ACCOUNTS in backend config)
   try {
     return !!localStorage.getItem("quicktab:signed-in");
   } catch {

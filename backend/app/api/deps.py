@@ -10,6 +10,8 @@ from ..utils import now
 
 def current_user(authorization: Optional[str] = Header(None), con=Depends(db.get_db)):
     """The signed-in user, from a Neon Auth token. Their row is made the first time we see them."""
+    if not config.ACCOUNTS:
+        raise HTTPException(503, "Accounts are switched off for now. Quick tabs still work.")
     if not config.JWKS:
         raise HTTPException(503, "Sign in isn't set up yet.")
     token = (authorization or "").removeprefix("Bearer ")
@@ -33,4 +35,4 @@ def current_user(authorization: Optional[str] = Header(None), con=Depends(db.get
 
 def maybe_user(authorization: Optional[str] = Header(None), con=Depends(db.get_db)):
     """The signed-in user when the request carries a token, else None. Only groups need one."""
-    return current_user(authorization, con) if authorization else None
+    return current_user(authorization, con) if authorization and config.ACCOUNTS else None

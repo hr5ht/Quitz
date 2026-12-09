@@ -19,7 +19,7 @@
   <script src="/static/home.js" defer></script>
 </head>
 <body>
-<header class="top"><a href="/" class="logo"><img class="logo-mark logo-light" src="/static/logo.svg" alt="" width="28" height="28"><img class="logo-mark logo-ink" src="/static/logo-ink.svg" alt="" width="28" height="28">quitz</a><nav class="top-nav" aria-label="Sections"><a href="#how-title">How it works</a><a href="#graph-title">Why quitz</a><a href="#faq-title">Questions</a></nav><div class="top-actions"><button type="button" class="theme-toggle" aria-label="Dark theme" aria-pressed="false"><svg class="i i-moon" aria-hidden="true"><use href="/static/icons.svg#moon"/></svg><svg class="i i-sun" aria-hidden="true"><use href="/static/icons.svg#sun"/></svg></button><a class="top-signin" href="/login">Sign in</a><a class="top-cta" href="/new">Open a tab</a></div></header>
+<header class="top"><a href="/" class="logo"><img class="logo-mark logo-light" src="/static/logo.svg" alt="" width="28" height="28"><img class="logo-mark logo-ink" src="/static/logo-ink.svg" alt="" width="28" height="28">quitz</a><nav class="top-nav" aria-label="Sections"><a href="#how-title">How it works</a><a href="#graph-title">Why quitz</a><a href="#faq-title">Questions</a></nav><div class="top-actions"><button type="button" class="theme-toggle" aria-label="Dark theme" aria-pressed="false"><svg class="i i-moon" aria-hidden="true"><use href="/static/icons.svg#moon"/></svg><svg class="i i-sun" aria-hidden="true"><use href="/static/icons.svg#sun"/></svg></button><button type="button" class="top-demo" id="demo-btn"><span class="live-dot" aria-hidden="true"></span>Try the demo</button><a class="top-signin" aria-disabled="true" title="Accounts are coming soon">Sign in</a><a class="top-cta" href="/new">Open a tab</a></div></header>
 
 <main class="page">
   <section class="lp-hero" id="landing" hidden>
@@ -140,7 +140,7 @@
       <p>A tab needs no account. Split with the same people often? Make an account for groups: a flat, a team, a family. Groups never expire, and only members can see them.</p></div>
     <div class="lp-cta">
       <a class="btn-primary" href="/new">Open a tab<svg class="i" aria-hidden="true"><use href="/static/icons.svg#arrow"/></svg></a>
-      <a class="btn-quiet" href="/login?mode=signup">Create an account</a>
+      <a class="btn-quiet" aria-disabled="true" title="Accounts are coming soon">Create an account</a>
     </div>
   </section>
 
@@ -159,7 +159,6 @@
 <footer class="lp-foot wrap">
   <a href="/" class="logo"><img class="logo-mark logo-light" src="/static/logo.svg" alt="" width="20" height="20"><img class="logo-mark logo-ink" src="/static/logo-ink.svg" alt="" width="20" height="20">quitz</a>
   <span>Split it. Settle it. <span class="tag-green">Call it quits.</span></span>
-  <nav aria-label="Footer"><a href="/new">Open a tab</a><a href="/login">Sign in</a></nav>
 </footer>
 
 <nav class="tabbar" id="bar" aria-label="quitz" hidden>

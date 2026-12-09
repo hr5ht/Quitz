@@ -87,9 +87,6 @@ export type Identity = { me?: number; token?: string | null; adminToken?: string
 type Saved = Record<string, Identity & { addedAt: number }>;
 const KEY = "quicktab:tabs";
 
-// This phone's tabs are Tab 1, Tab 2, ...: the next number, and keeping it once the tab exists.
-export const nextTabNo = async () => Number(await AsyncStorage.getItem("tab-count")) + 1;
-export const countTab = (n: number) => AsyncStorage.setItem("tab-count", String(n));
 
 async function readAll(): Promise<Saved> {
   try {

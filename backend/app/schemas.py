@@ -16,7 +16,7 @@ class SplitIn(BaseModel):
     # Set: password protected, the admin uses this and everyone else creates their own.
     # Unset: no passwords at all, and whoever picks the admin's name is the admin.
     admin_password: Optional[str] = Field(default=None, min_length=4, max_length=100)
-    name: str = Field(default="Tab", min_length=1, max_length=40)  # "Tab 3": the opener's device counts its tabs
+    name: str = Field(default="Quick Tab", min_length=1, max_length=40)
     website: str = ""  # honeypot, humans never see it
 
 

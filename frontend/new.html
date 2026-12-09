@@ -43,21 +43,13 @@
         </span>
       </div>
       <label class="opt" for="add-names">
-        <span class="grow"><b class="w5">Add names now</b><span>Or everyone adds themselves from the link</span></span>
+        <span class="grow"><b class="w5">Add names now</b><span id="names-sub">Or everyone adds themselves from the link</span></span>
         <input type="checkbox" class="toggle" id="add-names">
       </label>
-      <div id="names-box" class="opt-body" hidden>
-        <div id="members" class="stack"></div>
-        <p class="dim small-text">Leave any blank. They tap "I'm not on the list" and add themselves.</p>
-      </div>
       <label class="opt" for="protect">
         <span class="grow"><b class="w5">Password protect</b><span id="protect-sub"></span></span>
         <input type="checkbox" class="toggle" id="protect">
       </label>
-      <div id="protect-box" class="opt-body" hidden>
-        <input class="field" type="password" id="admin-password" minlength="4" maxlength="100" autocomplete="new-password" placeholder="Your password, at least 4 characters">
-        <p class="dim small-text">You need it to open the tab as the admin, on this device too. Everyone else creates their own the first time they pick their name.</p>
-      </div>
     </div>
 
     <input type="text" name="website" id="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
@@ -75,7 +67,6 @@
     </div>
     <a class="btn ghost block" id="open-tab" href="/">Open the tab<svg class="i"><use href="/static/icons.svg#arrow"/></svg></a>
   </section>
-    <p class="center muted small-text">Want your tabs on every device? <a class="link-btn" href="/login?mode=signup">Create an account</a></p>
   </div>
   <div class="col">
     <div class="stack">
@@ -100,5 +91,48 @@
     </div>
   </div>
 </main>
+
+<!-- "Add names now": Open tab asks for the names here first. A centred card on a computer, the whole screen on a phone. -->
+<dialog class="sheet full names-sheet" id="names-sheet" aria-labelledby="names-title">
+  <div class="sheet-head">
+    <div class="grow"><p class="eyebrow">Who's splitting</p><h2 id="names-title">Add names</h2></div>
+    <button type="button" class="icon-btn sm" id="names-close" aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button>
+  </div>
+  <div class="sheet-body">
+    <p class="muted small-text">Leave any blank. Whoever's missing adds themselves from the link.</p>
+    <div class="g-wrap"><div class="guest-list">
+      <p class="g-meta"><span>Guest list</span><span id="g-count"></span></p>
+      <div class="g-row you"><span class="no">01</span><span class="g-you" id="g-you"></span><span class="g-tag">admin</span></div>
+      <ol id="members"></ol>
+    </div></div>
+    <p class="error" id="names-error" role="alert"></p>
+  </div>
+  <div class="sheet-foot">
+    <button type="button" class="btn ghost" id="names-back">Back</button>
+    <button class="btn ink" type="submit" form="create" id="names-go">Open tab<svg class="i"><use href="/static/icons.svg#arrow"/></svg></button>
+  </div>
+</dialog>
+
+<!-- "Password protect": Open tab asks for the admin password here, after the names if those are on too. -->
+<dialog class="sheet full names-sheet" id="pw-sheet" aria-labelledby="pw-title">
+  <div class="sheet-head">
+    <div class="grow"><p class="eyebrow">Admin lock</p><h2 id="pw-title">Set a password</h2></div>
+    <button type="button" class="icon-btn sm" id="pw-close" aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button>
+  </div>
+  <div class="sheet-body">
+    <p class="muted small-text">Everyone else creates their own password the first time they pick their name.</p>
+    <div class="g-wrap"><div class="guest-list">
+      <p class="g-meta"><span>Lock</span><span id="pw-hint">4+ characters</span></p>
+      <div class="g-row you"><span class="no"><svg class="i"><use href="/static/icons.svg#lock"/></svg></span><span class="g-you" id="pw-admin"></span><span class="g-tag">admin</span></div>
+      <div class="g-row"><span class="no">pw</span><input type="password" id="admin-password" maxlength="100" autocomplete="new-password" placeholder="Your password" aria-label="Admin password"><button type="button" class="pw-show" id="pw-show" aria-pressed="false">Show</button></div>
+      <p class="g-fine">You need it to open the tab as the admin, on this device too. Keep it somewhere safe: nobody can reset it.</p>
+    </div></div>
+    <p class="error" id="pw-error" role="alert"></p>
+  </div>
+  <div class="sheet-foot">
+    <button type="button" class="btn ghost" id="pw-back">Back</button>
+    <button class="btn ink" type="submit" form="create" id="pw-go">Open tab<svg class="i"><use href="/static/icons.svg#arrow"/></svg></button>
+  </div>
+</dialog>
 </body>
 </html>

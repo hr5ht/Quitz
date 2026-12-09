@@ -39,7 +39,8 @@
 * { margin: 0; padding: 0; }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; overflow-x: clip; }
 /* nothing on any page scrolls sideways: panes that scroll do it top to bottom only */
-main.page, .col-r, #members, .sheet-body { overflow-x: clip; }
+/* scrolling panes only: clipping the landing's column would cut the rings, outlines and shadows at its edges */
+body:not(.landing) > main.page, .col-r, .sheet-body { overflow-x: clip; }
 body { overflow-x: clip; min-height: 100dvh; max-width: var(--w); margin: 0 auto; background: var(--bg); color: var(--text); font: 400 16px/1.45 var(--sans);
   border-inline: 1px solid var(--line); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
 @media (max-width: 441px) { body { border-inline: 0; } }
@@ -89,6 +90,7 @@ h3 { font-family: var(--display); font-weight: 700; font-size: 20px; line-height
 .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding: 16px 20px 40px; animation: fade .3s var(--ease) both; }
 .page.with-bar { padding-bottom: 140px; }
 .head { display: grid; gap: 12px; }
+.head > .tag { justify-self: start; }
 .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .stack-lg { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .row { display: flex; align-items: center; gap: 10px; }
@@ -188,6 +190,27 @@ dialog.sheet[open] { display: flex; flex-direction: column; animation: sheet-up 
 dialog.sheet::backdrop { background: rgb(0 0 0 / .65); animation: fade-in .2s; }
 dialog.sheet.full { margin: 0 auto; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0; border-inline: 1px solid var(--line); }
 @keyframes sheet-up { from { transform: translateY(100%); } }
+
+/* the new tab's guest list: numbered lines on paper, like the receipt it'll print */
+.guest-list { padding: 18px 20px 22px; background: var(--paper); color: var(--paper-ink); font-family: var(--mono); font-variant-numeric: tabular-nums; mask: var(--torn); padding-bottom: 30px; }
+.g-meta { display: flex; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px dashed var(--rule); font-size: 12px; color: var(--paper-2); text-transform: uppercase; letter-spacing: .08em; }
+.guest-list ol { list-style: none; }
+.g-row { display: flex; align-items: center; gap: 14px; min-height: 50px; border-bottom: 1px dashed var(--rule); }
+.g-row .no { flex: none; width: 22px; font-size: 13px; color: var(--paper-2); }
+.g-row input { flex: 1; min-width: 0; height: 48px; border: 0; background: none; color: var(--paper-ink); font: 400 15px var(--mono); outline: none; }
+.g-row input::placeholder { color: color-mix(in srgb, var(--paper-2) 70%, transparent); }
+.g-row:focus-within { border-bottom-color: var(--accent); }
+.g-row:focus-within .no { color: var(--accent); }
+.g-row.you .g-you { flex: 1; font-size: 15px; }
+.g-tag { font-size: 11px; padding: 3px 8px; border-radius: 6px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); text-transform: uppercase; letter-spacing: .06em; }
+.names-sheet .sheet-head .eyebrow { font-size: 13px; }
+.g-row .no .i { width: 16px; height: 16px; color: var(--accent); }
+.pw-show { flex: none; height: 30px; padding: 0 10px; border-radius: 8px; font: 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.g-fine { margin-top: 14px; font-size: 12.5px; line-height: 1.55; color: var(--paper-2); }
+#pw-hint.ok { color: var(--accent); }
+#pw-hint.ok::before { content: "✓ "; }
+.names-sheet .sheet-body { flex: 1; } /* full screen on a phone: the buttons sit at the bottom */
+.names-sheet .sheet-foot { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 @keyframes fade-in { from { opacity: 0; } }
 .grip { width: 40px; height: 4px; margin: 10px auto 0; border-radius: 999px; background: var(--surface-3); flex: none; }
 .sheet-head { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 20px; flex: none; }
@@ -219,7 +242,7 @@ dialog.confirm::backdrop { background: rgb(0 0 0 / .65); }
 .rcpt-slot::after { content: ""; position: absolute; left: 16px; right: 16px; top: 8px; height: 4px; border-radius: 2px; background: #000; }
 .dark .rcpt-slot { box-shadow: 0 0 0 1px #3d392f; }
 .rcpt-feed { position: relative; z-index: 1; margin-top: -10px; padding-bottom: 14px; overflow: hidden; }
-.dark :is(.rcpt-feed, .tab-page .col-r) { filter: drop-shadow(1px 0 0 #4a453a) drop-shadow(-1px 0 0 #4a453a) drop-shadow(0 1px 0 #4a453a) drop-shadow(0 -1px 0 #4a453a); }
+.dark :is(.rcpt-feed, .tab-page .col-r, .g-wrap) { filter: drop-shadow(1px 0 0 #4a453a) drop-shadow(-1px 0 0 #4a453a) drop-shadow(0 1px 0 #4a453a) drop-shadow(0 -1px 0 #4a453a); }
 .paper { color: var(--paper-ink); background: var(--paper); padding: 26px 24px 30px; font: 400 13.5px/1.65 var(--mono); font-variant-numeric: tabular-nums; position: relative;
   mask: var(--torn); }
 @media (prefers-reduced-motion: no-preference) { .rcpt-feed > .paper { animation: rcpt-feed 1s cubic-bezier(.45, .05, .25, 1) both; } }
@@ -277,7 +300,8 @@ dialog.confirm::backdrop { background: rgb(0 0 0 / .65); }
 .seat { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 1.5px dashed var(--rule); font-size: 10px; color: var(--paper-2); animation: pop .25s var(--ease) both; }
 .seat.you { border: 0; background: var(--paper-ink); color: var(--paper); font-weight: 600; }
 .seat.more { border-style: solid; width: auto; padding: 0 8px; border-radius: 999px; }
-.stamp { position: absolute; right: 22px; top: 140px; padding: 4px 12px; border: 2px solid var(--neg-p); border-radius: 6px; color: var(--neg-p);
+/* beside the seats, where the slip has room, so it never covers a line */
+.stamp { position: absolute; right: 28px; bottom: 77px; padding: 4px 12px; border: 2px solid var(--pos-p); border-radius: 6px; color: var(--pos-p);
   font: 22px var(--mono); letter-spacing: 4px; transform: rotate(-14deg); opacity: 0; pointer-events: none; }
 .slip.opened .stamp { animation: stamp .45s var(--ease) both; }
 @keyframes stamp { from { opacity: 0; transform: rotate(-14deg) scale(1.8); } to { opacity: 1; transform: rotate(-14deg) scale(1); } }
@@ -352,7 +376,6 @@ dialog.confirm::backdrop { background: rgb(0 0 0 / .65); }
   .tab-page .hero-amount { font-size: clamp(36px, 6vh, 52px); }
   main.tab-page .bill .paper { padding-block: clamp(14px, 3vh, 26px) clamp(18px, 3.4vh, 30px); }
   /* a long names list scrolls inside the options card instead of stretching the page */
-  #members { max-height: 34vh; overflow-y: auto; scrollbar-width: none; }
   main.tab-page > #content { flex: 1; min-height: 0; }
   main.tab-page .duo > .col:first-child { justify-content: flex-start; }
   /* the receipt runs down to the tiles, so both columns start and end on the same lines */
@@ -366,6 +389,8 @@ dialog.confirm::backdrop { background: rgb(0 0 0 / .65); }
   .top .upi-line .k { display: none; }
   /* Balances and Activity as top-bar buttons */
   .top .list { display: flex; gap: 8px; padding: 0; border: 0; background: none; }
+  body:has(#content[hidden]) .top #tiles { display: none; } /* no tab showing (gone, or not picked who you are) */
+  #gone { align-content: start; }
   .top .list > * + * { border-top: 0; }
   .top .menu-row { width: auto; height: 44px; gap: 8px; padding: 0 14px 0 10px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface-2); font-size: 14px; }
   .top .menu-row:hover { background: var(--surface-3); }
@@ -411,7 +436,7 @@ dialog.confirm::backdrop { background: rgb(0 0 0 / .65); }
   dialog.sheet[open] { animation: pop .28s var(--ease); }
   dialog.sheet .grip { display: none; }
   dialog.sheet .sheet-head { padding-top: 18px; }
-  dialog.sheet.full { height: auto; max-height: 86dvh; border-radius: 20px; border: 1px solid var(--line-2); }
+  dialog.sheet.full { margin: auto; height: fit-content; max-height: 86dvh; border-radius: 20px; border: 1px solid var(--line-2); }
 
   /* the receipt on the side: it prints, the payments settle, it's stamped, and it starts again */
   .side-art { display: grid; justify-items: center; align-content: center; gap: 22px; min-height: 0; }
@@ -443,7 +468,7 @@ dialog.confirm::backdrop { background: rgb(0 0 0 / .65); }
 @media (min-width: 1024px) and (max-height: 600px) {
   body:not(.landing) { height: auto; overflow: visible; }
   body:not(.landing) > main.page { overflow: visible; }
-  .duo > .col-r, #members { overflow: visible; max-height: none; }
+  .duo > .col-r { overflow: visible; max-height: none; }
   .side-art { display: none; }
 }
 @media (min-width: 1024px) and (prefers-reduced-motion: reduce) { .side-art .paper, .side-art .paper .l, .sa-stamp, .slip { animation: none !important; } }

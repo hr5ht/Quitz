@@ -3,7 +3,7 @@ import sqlite3
 
 # Postgres (Neon) when DATABASE_URL is set, as on Vercel; a local SQLite file otherwise (dev and tests).
 DATABASE_URL = os.environ.get("DATABASE_URL")
-DB_PATH = os.environ.get("EVENUP_DB", "evenup.db")
+DB_PATH = os.environ.get("QUITZ_DB", "quitz.db")
 
 # Same SQL for both databases; only the auto-increment key differs ({pk}).
 # Money and times are BIGINT: paise can pass 2^31 in Postgres.

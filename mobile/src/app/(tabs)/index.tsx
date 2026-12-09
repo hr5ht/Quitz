@@ -161,7 +161,7 @@ function TabCard({ row, first, onPress, onLongPress }: { row: Row; first: boolea
   if (!t) {
     return (
       <Tap onPress={onPress} onLongPress={onLongPress} className={`gap-1 rounded-2xl px-3.5 py-4 ${line}`}>
-        <T className="font-medium">Tab {row.slug.slice(0, 6)}</T>
+        <T className="font-medium">Quick Tab</T>
         <T className="text-sm text-muted">{row.error}</T>
       </Tap>
     );

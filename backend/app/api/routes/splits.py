@@ -60,11 +60,11 @@ def create(body: SplitIn, con=Depends(db.get_db)):
 def demo(con=Depends(db.get_db)):
     """A fresh, filled-in split for someone who just wants to look around. Same lifetime as any split.
     Guest ends up owing, so the Pay flow is there to try."""
-    # @evenup isn't a real UPI handle, so a demo Pay can never reach a real account.
+    # @quitz isn't a real UPI handle, so a demo Pay can never reach a real account.
     body = SplitIn(members=[
-        MemberIn(name="Guest", upi_id="guest@evenup"), MemberIn(name="Riya", upi_id="riya@evenup"),
-        MemberIn(name="Kabir", upi_id="kabir@evenup"), MemberIn(name="Aman", upi_id="aman@evenup")])
-    slug, token, sid, _ = create_split(con, body, "Tab (demo)")
+        MemberIn(name="Guest", upi_id="guest@quitz"), MemberIn(name="Riya", upi_id="riya@quitz"),
+        MemberIn(name="Kabir", upi_id="kabir@quitz"), MemberIn(name="Aman", upi_id="aman@quitz")])
+    slug, token, sid, _ = create_split(con, body, "Quick Tab (demo)")
     count(con, "demos")
     con.commit()
     everyone = me, riya, kabir, aman = member_ids(con, sid)

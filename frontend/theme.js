@@ -1,7 +1,15 @@
 // Light or dark, set before the page paints: your pick from a header switch, else your device's setting.
 // Loaded without defer on every page so nothing flashes the wrong colour.
 (() => {
-  const root = document.documentElement, key = "evenup:theme", device = matchMedia("(prefers-color-scheme: dark)");
+  // EvenUp is quitz now: move what this browser saved under the old name (tab identities, admin access) once.
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith("evenup:")) {
+      const q = "quitz:" + k.slice(7);
+      if (localStorage.getItem(q) == null) localStorage.setItem(q, localStorage.getItem(k));
+      localStorage.removeItem(k);
+    }
+  } catch {}
+  const root = document.documentElement, key = "quitz:theme", device = matchMedia("(prefers-color-scheme: dark)");
   const apply = (dark) => {
     root.classList.toggle("dark", dark);
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#12110e" : "#f5f0e6");

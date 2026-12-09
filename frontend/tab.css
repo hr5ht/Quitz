@@ -18,6 +18,8 @@
 .dot.neg { background: var(--neg-p); }
 
 
+.demo-note { max-width: 760px; padding: 10px 14px; border-radius: 12px; border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); color: var(--muted); font-size: 14px; line-height: 1.45; }
+.demo-note b { color: var(--accent); font-weight: 600; }
 /* the bill: a plain receipt (no printer, no logo), what you owe or get back up top, the tab's total at the foot */
 .bill .rcpt-feed { margin-top: 0; }
 .bill .rcpt-feed > .paper { animation: none; }

@@ -1,5 +1,5 @@
 .venv
 .env
-evenup.db
+quitz.db
 tests
 __pycache__

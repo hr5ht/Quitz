@@ -96,7 +96,7 @@ async function load() {
     document.title = "Tab not found · quitz";
     $("page").hidden = true;
     $("gone").hidden = false;
-    $("gone-group").hidden = $("gone-signin").hidden = signedIn();
+    $("gone-group").hidden = $("gone-signin").hidden = true; // accounts are switched off for now
     $("gone-signin").href = `/login?next=${encodeURIComponent(location.pathname)}`; // and back here after
     return;
   }
@@ -108,6 +108,7 @@ async function load() {
 
 function render() {
   $("title").textContent = data.name;
+  $("demo-note").hidden = !data.name.endsWith("(demo)"); // /api/demo names it "Quick Tab (demo)"
   document.title = `${data.name} · quitz`;
   // Nothing of the split shows until you've said who you are.
   $("content").hidden = !known();
@@ -1090,7 +1091,7 @@ $("download-png").onclick = async (ev) => {
 };
 
 async function saveFile(blob, ext, type) {
-  const file = new File([blob], `${data.name.replace(/[^\w -]/g, "").trim() || "evenup"}.${ext}`, { type });
+  const file = new File([blob], `${data.name.replace(/[^\w -]/g, "").trim() || "quitz"}.${ext}`, { type });
   // Phones get the share sheet (straight to WhatsApp). Laptops download, even where they could share (macOS).
   if (IS_PHONE && navigator.canShare && navigator.canShare({ files: [file] })) {
     await navigator.share({ files: [file], title: data.name }).catch(() => {});

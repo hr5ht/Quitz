@@ -1002,7 +1002,7 @@ $("download-png").onclick = async (ev) => {
     const total = expenses.reduce((a, e) => a + e.amount_paise, 0);
     const payments = data.expenses.filter((e) => !e.deleted && e.kind === "payment").reverse();
     const payee = (e) => Number(Object.keys(e.shares)[0]);
-    const code = location.pathname.split("/").pop().slice(0, 8).toUpperCase();
+    const code = location.pathname.split("/").pop(); // the tab's random ID, as in its link
     const created = new Date(data.created_at * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 
     const W = 576, M = 36, X0 = M, X1 = W - M, P = 32, L = X0 + P, R = X1 - P, T = 16, D = 9; // 512 wide paper: 32 teeth of 16px

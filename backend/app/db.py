@@ -134,6 +134,8 @@ def init():
                 con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
     for statement in INDEXES:
         con.execute(statement)
+    # Every tab is a Quick Tab now: older ones were named Tab 1, Tab 2, ... (groups keep their names, the demo keeps its own)
+    con.execute("UPDATE splits SET name = 'Quick Tab' WHERE owner_user_id IS NULL AND name NOT IN ('Quick Tab', 'Quick Tab (demo)')")
     con.commit()
     con.close()
 

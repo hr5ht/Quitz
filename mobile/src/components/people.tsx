@@ -1,10 +1,8 @@
-// Groups, like the website: the + asks what to start (a tab or a group), New group, and the "Add people" popup
-// that lists your friends, filters as you type a name, and takes any email. An email with an account joins straight
-// away; anyone else gets an invite email (the server decides).
-import { router } from "expo-router";
+// Groups, like the website: the "Add people" popup that lists your friends, filters as you type a name, and takes
+// any email. An email with an account joins straight away; anyone else gets an invite email (the server decides).
 import { useState } from "react";
 import { View } from "react-native";
-import { Avatar, Btn, Err, Field, Icon, Label, MenuRow, Rows, Sheet, T, Tap } from "@/components/ui";
+import { Avatar, Btn, Field, Icon, Rows, Sheet, T, Tap } from "@/components/ui";
 import { authed } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 
@@ -62,80 +60,5 @@ export function PeopleSheet({ open, onClose, friends, taken = [], chosen = [], o
         </T>
       )}
     </Sheet>
-  );
-}
-
-// The + when you're signed in: a tab or a group, then New group.
-export function NewFlow({ step, setStep }: { step: "new" | "group" | null; setStep: (s: "new" | "group" | null) => void }) {
-  const { colors } = useTheme();
-  const [name, setName] = useState("");
-  const [people, setPeople] = useState<Pick[]>([]);
-  const [friends, setFriends] = useState<Friend[]>([]);
-  const [picking, setPicking] = useState(0); // >0: the people popup is open, keyed so it starts fresh
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const startGroup = () => {
-    setStep(null);
-    setName(""); setPeople([]); setError("");
-    myFriends().then(setFriends);
-    setTimeout(() => setStep("group"), 350); // one sheet slides out before the next slides in
-  };
-  const create = async () => {
-    setError("");
-    if (!name.trim()) return setError("Give the group a name.");
-    setBusy(true);
-    try {
-      const { slug } = await authed<{ slug: string }>("POST", "/api/groups", {
-        name: name.trim(),
-        friend_ids: people.filter((p) => p.friend_id).map((p) => p.friend_id),
-        emails: people.filter((p) => p.email).map((p) => p.email),
-      });
-      setStep(null);
-      router.push(`/g/${slug}`);
-    } catch (err) {
-      setError((err as { status?: number }).status === 422 ? "One of those emails doesn't look right." : (err as Error).message);
-    }
-    setBusy(false);
-  };
-
-  return (
-    <>
-      <Sheet open={step === "new"} onClose={() => setStep(null)} title="New">
-        <Rows>
-          <MenuRow icon={Icon.Receipt} title="Tab" sub="One trip or dinner. Closes on its own" onPress={() => { setStep(null); router.push("/new"); }} />
-          <MenuRow icon={Icon.Users} title="Group" sub="People you split with often. Never expires" onPress={startGroup} />
-        </Rows>
-      </Sheet>
-      <Sheet open={step === "group"} onClose={() => setStep(null)} title="New group"
-        footer={<Btn variant="ink" className="flex-1" title="Create group" busy={busy} onPress={create} />}
-        overlay={picking ? <PeopleSheet key={picking} open onClose={() => setPicking(0)} friends={friends} chosen={people} onDone={setPeople} /> : null}>
-        <T className="text-[13px] leading-5 text-muted">For people you split with again and again: a flat, a team, a family. Groups don't expire.</T>
-        <View className="gap-2.5">
-          <Label>Name</Label>
-          <Field value={name} onChangeText={setName} maxLength={40} placeholder="Flat 4B, Goa crew, Office lunch" autoCapitalize="words" />
-        </View>
-        <View className="gap-2.5">
-          <Label>People</Label>
-          {!!people.length && (
-            <View className="flex-row flex-wrap gap-2">
-              {people.map((p) => (
-                <View key={keyOf(p)} className="h-10 flex-row items-center gap-2 rounded-full border border-line-2 bg-surface-2 pl-1">
-                  <Avatar name={p.name} size={30} />
-                  <T className="max-w-[180px] text-sm" numberOfLines={1}>{p.name}</T>
-                  <Tap accessibilityRole="button" accessibilityLabel={`Remove ${p.name}`} onPress={() => setPeople(people.filter((x) => x !== p))}
-                    className="h-8 w-8 items-center justify-center">
-                    <Icon.X color={colors.muted} size={14} />
-                  </Tap>
-                </View>
-              ))}
-            </View>
-          )}
-          <Btn small title="Add people" icon={<Icon.UserPlus color={colors.text} size={16} />} onPress={() => setPicking((k) => k + 1)} />
-        </View>
-        <T className="text-xs leading-5 text-dim">Friends and anyone on quitz join straight away. Anyone else gets an invite email and joins when they sign up. You can add more people later.</T>
-        <Err>{error}</Err>
-      </Sheet>
-    </>
   );
 }

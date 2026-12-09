@@ -1,15 +1,14 @@
 // One tab, opened from My tabs or straight from a link (quicktab://g/<slug> or https://quitz.tech/g/<slug>).
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Keyboard, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from "react-native";
-import { FadeInDown } from "react-native-reanimated";
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
+import { AppState, Keyboard, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { BlurTargetView } from "expo-blur";
 import {
   ActivitySheet, AdminSheet, BalancesSheet, ExpenseDetail, ExpenseForm, liveExpenses, PaySheet, payee, payMethod,
   shareCsv, ShareSheet, SummarySheet, type Ctx, type Editing,
 } from "@/components/sheets";
-import Svg, { Path } from "react-native-svg";
-import { Anim, Avatar, Tap, Btn, Err, Field, Icon, initials, Label, MenuRow, Rows, T, Tag, Toast, useCountUp, type ToastMsg } from "@/components/ui";
+import { FADE, GlassBar, usePrintRefresh, Dashes, Anim, Avatar, Tap, Btn, Err, Field, Icon, initials, Label, MenuRow, Receipt, Rows, T, Tag, Toast, useCountUp, type ToastMsg } from "@/components/ui";
 import { Who } from "@/components/who";
 import { accountHeaders, claimTab, isSignedIn } from "@/lib/auth";
 import { api, ApiError, forgetTab, lifeOf, loadIdentity, plural, rupees, saveIdentity, UPI_HINT, type Expense, type Identity, type Payment, type Tab } from "@/lib/api";
@@ -21,6 +20,7 @@ export default function TabScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const page = useRef<ComponentRef<typeof View>>(null); // the scrolling page, which the frosted top bar blurs on Android
   const base = `/api/splits/${slug}`;
   const [data, setData] = useState<Tab | null>(null);
   const [identity, setIdentityState] = useState<Identity | null>(null);
@@ -31,7 +31,6 @@ export default function TabScreen() {
   const [paying, setPaying] = useState<Payment | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const [toast, setToast] = useState<ToastMsg>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [formKey, setFormKey] = useState(0); // new key per opening: the form starts fresh
   const [typing, setTyping] = useState(false); // keyboard up: the Add expense button steps aside
   const latest = useRef<Tab | null>(null);
@@ -57,6 +56,7 @@ export default function TabScreen() {
       else if (!latest.current) setLoadError((err as Error).message);
     }
   }, [base]);
+  const refresh = usePrintRefresh(load, insets.top + 51);
 
   // Opening a link saves the tab on this phone once it loads, so it's in My tabs even before you pick a name.
   // A link that doesn't exist is never saved (and dropped if it was).
@@ -92,7 +92,7 @@ export default function TabScreen() {
     return (
       <SafeAreaView className="flex-1 bg-bg">
         {/* Padding lives on an inner view: SafeAreaView sets its own and overrides className padding. */}
-        <Anim entering={FadeInDown.duration(450)} className="gap-4 px-5 pt-16">
+        <Anim entering={FADE} className="gap-4 px-5 pt-16">
           <Tag>not found</Tag>
           <T className="text-[44px] font-bold leading-[48px]">Tab not found</T>
           <T className="leading-6 text-muted">{loadError}</T>
@@ -170,61 +170,36 @@ export default function TabScreen() {
   };
 
   return (
-    <SafeAreaView edges={["top"]} className="flex-1 bg-bg">
-      <View className="flex-row items-center justify-between px-5 py-2">
-        <Tap accessibilityRole="button" accessibilityLabel="Back to my tabs" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
-          className="h-11 w-11 items-center justify-center rounded-full border border-line-2 bg-surface-2">
-          <Icon.Back color={colors.text} size={18} />
-        </Tap>
-        <View className="flex-1 flex-row items-center justify-end gap-2 pl-2">
-          <Tap accessibilityRole="button" accessibilityLabel="Share" onPress={() => setSheet("share")}
-            className="h-11 w-11 items-center justify-center rounded-full border border-line-2 bg-surface-2">
-            <Icon.Share color={colors.text} size={18} />
-          </Tap>
-          {/* The admin's controls, right where the admin's name is; in a group, everyone's (adding people). */}
-          {(isAdmin || data.group) && !data.ended && (
-            <Tap accessibilityRole="button" accessibilityLabel={data.group ? "Group" : "Admin"} onPress={() => setSheet("admin")}
-              className="h-11 w-11 items-center justify-center rounded-full border border-line-2 bg-surface-2">
-              <Icon.Shield color={colors.accent} size={18} />
-            </Tap>
-          )}
-          {/* Your name: the avatar sits in the pill's round end, 4px in all round, like the site's .you-chip. */}
-          <Tap accessibilityRole="button" accessibilityLabel={`You're ${me.name}. Switch person`} onPress={() => !data.group && setPicker(true)}
-            className="h-11 shrink flex-row items-center gap-2.5 rounded-full border border-line-2 bg-surface-2 p-1 pr-3.5">
-            <View className="h-9 w-9 items-center justify-center rounded-full" style={{ backgroundColor: "rgba(227,199,155,0.14)" }}>
-              <T className="text-[13px] font-medium text-accent">{initials(me.name)}</T>
-            </View>
-            <View className="shrink">
-              <T className="text-sm font-medium leading-4" numberOfLines={1}>{me.name}</T>
-              {isAdmin && <T className="text-[11px] leading-3 text-muted">Admin</T>}
-            </View>
-            <Icon.Down color={colors.muted} size={14} />
-          </Tap>
-        </View>
-      </View>
-
+    <SafeAreaView edges={[]} className="flex-1 bg-bg">
+      {/* The page scrolls under a frosted top bar that runs up behind the status bar (BlurTargetView is what Android blurs). */}
+      <BlurTargetView ref={page} style={{ flex: 1 }}>
       {/* A focused field (your UPI ID) scrolls into view above the keyboard: iOS through the scroll insets, Android by shrinking the page. */}
       <KeyboardAvoidingView behavior={Platform.OS === "android" ? "height" : undefined} className="flex-1">
       <ScrollView
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         contentContainerClassName="gap-5 px-5"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}
-        refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.muted}
-          onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
+        contentContainerStyle={{ paddingTop: insets.top + 60, paddingBottom: insets.bottom + 110 }}
+        refreshControl={refresh.control}
       >
-        <Anim entering={FadeInDown.duration(450)} className="gap-3 pt-3">
-          <T className="text-[48px] font-bold leading-[52px]">{data.name}</T>
+        <Anim entering={FADE} className="gap-3 pt-3">
+          <T className="text-[44px] font-bold leading-[46px]" style={{ letterSpacing: -1.6 }}>{data.name}</T>
           <View className="flex-row items-center gap-2">
             <View className={`h-1.5 w-1.5 rounded-full ${data.ended ? "bg-dim" : "bg-owed"}`} />
             <T className="flex-1 text-sm text-muted" numberOfLines={1}>
               {data.group ? `Group · ${(data.members.length === 1 ? "1 person" : `${data.members.length} people`)}` : data.ended ? `Closed · ${(data.members.length === 1 ? "1 person" : `${data.members.length} people`)}` : `Open until ${when(data.expires_at)} · ${hours}h left · ${(data.members.length === 1 ? "1 person" : `${data.members.length} people`)}`}
             </T>
           </View>
+          {data.name.endsWith("(demo)") && (
+            // the site's demo note: a dashed green box, full width
+            <View className="rounded-xl border border-dashed p-3.5" style={{ borderColor: "rgba(76,178,130,0.5)" }}>
+              <T className="text-sm leading-5 text-muted"><T className="text-sm font-semibold text-accent">Demo tab.</T> Sample data: add, edit or delete expenses, settle up, share it. It stays open 48 hours, turns read-only for a day, and is deleted after 72 hours. The UPI IDs are made up, so Pay never moves real money.</T>
+            </View>
+          )}
         </Anim>
 
         {data.ended && (
-          <View className="gap-3 rounded-[20px] border border-line bg-surface p-5">
+          <View className="gap-3 rounded-2xl border border-line bg-surface p-5">
             <T className="text-[22px] font-bold">This tab closed {when(data.expires_at)}</T>
             <T className="text-sm leading-5 text-muted">Nothing can be added now. Save the summary before {when(data.deletes_at)}, when it's deleted for good.</T>
             <View className="flex-row gap-2.5">
@@ -234,7 +209,7 @@ export default function TabScreen() {
           </View>
         )}
 
-        <Anim entering={FadeInDown.delay(120).duration(500)}><Bill c={c} onSettle={setPaying} /></Anim>
+        <Anim entering={FADE}><Bill c={c} onSettle={setPaying} /></Anim>
 
         <Rows>
           <MenuRow icon={Icon.Chart} title="Balances" sub="Who owes whom" onPress={() => setSheet("balances")} />
@@ -244,13 +219,13 @@ export default function TabScreen() {
         {/* keyed by person: another person's form starts empty */}
         {!data.ended && <UpiBox key={me.id} c={c} />}
 
-        <Anim entering={FadeInDown.delay(200).duration(450)} className="mt-2 gap-3">
+        <Anim entering={FADE} className="mt-2 gap-3">
           <View className="flex-row items-baseline gap-2.5">
             <T className="text-[34px] font-bold leading-10">Expenses</T>
             {!!shown.length && <T mono className="text-[13px] text-muted">{shown.length}</T>}
           </View>
           {shown.length === 0 ? (
-            <View className="items-center gap-2 rounded-[20px] border border-dashed border-line-2 px-6 py-8">
+            <View className="items-center gap-2 rounded-2xl border border-dashed border-line-2 px-6 py-8">
               <View className="mb-1 h-12 w-12 items-center justify-center rounded-2xl bg-surface-2"><Icon.Receipt color={colors.accent} size={22} /></View>
               <T className="text-[22px] font-bold">No expenses yet</T>
               <T className="text-center text-sm leading-5 text-muted">Add what you paid for, and quitz splits it between everyone on the tab.</T>
@@ -296,14 +271,47 @@ export default function TabScreen() {
         <T className="text-center text-xs text-dim">{plural(live.length, "expense")} · updates every few seconds</T>
       </ScrollView>
       </KeyboardAvoidingView>
+      </BlurTargetView>
+
+      {refresh.slipEl}
+
+      <GlassBar target={page}>
+        <Tap accessibilityRole="button" accessibilityLabel="Back to my tabs" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+          className="h-11 w-11 items-center justify-center rounded-xl border border-line-2 bg-surface-2">
+          <Icon.Back color={colors.text} size={18} />
+        </Tap>
+        <View className="flex-1 flex-row items-center justify-end gap-2 pl-2">
+          <Tap accessibilityRole="button" accessibilityLabel="Share" onPress={() => setSheet("share")}
+            className="h-11 w-11 items-center justify-center rounded-xl border border-line-2 bg-surface-2">
+            <Icon.Share color={colors.text} size={18} />
+          </Tap>
+          {/* The admin's controls, right where the admin's name is; in a group, everyone's (adding people). */}
+          {(isAdmin || data.group) && !data.ended && (
+            <Tap accessibilityRole="button" accessibilityLabel={data.group ? "Group" : "Admin"} onPress={() => setSheet("admin")}
+              className="h-11 w-11 items-center justify-center rounded-xl border border-line-2 bg-surface-2">
+              <Icon.Shield color={colors.accent} size={18} />
+            </Tap>
+          )}
+          {/* Your name: the avatar sits in the pill's round end, 4px in all round, like the site's .you-chip. */}
+          <Tap accessibilityRole="button" accessibilityLabel={`You're ${me.name}. Switch person`} onPress={() => !data.group && setPicker(true)}
+            className="h-11 shrink flex-row items-center gap-2.5 rounded-xl border border-line-2 bg-surface-2 p-1 pr-3.5">
+            {/* the site's .you-chip: a square green-tinted avatar, then "Name · admin" on one line */}
+            <View className="h-9 w-9 items-center justify-center rounded-lg" style={{ backgroundColor: "rgba(76,178,130,0.14)" }}>
+              <T className="text-[13px] text-accent">{initials(me.name).slice(0, 1)}{me.name.trim()[1]?.toLowerCase() ?? ""}</T>
+            </View>
+            <T className="shrink text-sm font-medium" numberOfLines={1}>{me.name}{isAdmin ? <T className="text-sm text-muted"> · admin</T> : null}</T>
+            <Icon.Down color={colors.muted} size={14} />
+          </Tap>
+        </View>
+      </GlassBar>
+
 
       {!data.ended && !typing && (
-        <Tap accessibilityRole="button" onPress={() => { setEditing(null); setFormKey((k) => k + 1); setSheet("form"); }}
-          className="absolute right-5 h-14 flex-row items-center gap-2.5 rounded-full bg-ink px-6"
-          style={{ bottom: insets.bottom + 16, shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 8 }}>
-          <Icon.Plus color={colors["ink-text"]} size={18} />
-          <T className="text-[15px] font-medium text-ink-text">Add expense</T>
-        </Tap>
+        // the site's Add expense: a wide green key with an edge it presses into
+        <View pointerEvents="box-none" style={{ position: "absolute", right: 20, bottom: insets.bottom + 16 }}>
+          <Btn variant="ink" title="Add expense" className="h-14 px-6" icon={<Icon.Plus color={colors["ink-text"]} size={18} />}
+            onPress={() => { setEditing(null); setFormKey((k) => k + 1); setSheet("form"); }} />
+        </View>
       )}
 
       <ExpenseForm key={formKey} c={c} open={sheet === "form"} editing={editing} onClose={() => setSheet(null)} />
@@ -313,15 +321,14 @@ export default function TabScreen() {
       <ActivitySheet c={c} open={sheet === "activity"} onClose={() => setSheet(null)} />
       <AdminSheet c={c} open={sheet === "admin"} onClose={() => setSheet(null)} />
       <ShareSheet c={c} open={sheet === "share"} onClose={() => setSheet(null)} onImage={() => setTimeout(() => setSheet("summary"), 350)} />
-      <SummarySheet data={data} open={sheet === "summary"} onClose={() => setSheet(null)} />
+      <SummarySheet data={data} slug={slug} me={identity.me} open={sheet === "summary"} onClose={() => setSheet(null)} />
       <Toast msg={toast} onDone={() => setToast(null)} />
     </SafeAreaView>
   );
 }
 
-// Your share on cream paper, like the website's bill: your balance counting up from 0 for each
-// person, the payments that involve you, a barcode and a torn foot.
-const BARS = [3, 1, 2, 1, 1, 3, 1, 2, 2, 1, 3, 1, 1, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 1, 1, 3, 1, 2, 1, 2, 3, 1, 1, 2, 1, 3, 2, 1, 2, 1];
+// Your share on a receipt, like the website's bill: your balance counting up from 0, the payments that involve you
+// (Pay on yours), and what was spent. Everyone's balance is under Balances, as on the site's phone layout.
 function Bill({ c, onSettle }: { c: Ctx; onSettle: (p: Payment) => void }) {
   const { colors } = useTheme();
   const { data, identity } = c;
@@ -332,53 +339,40 @@ function Bill({ c, onSettle }: { c: Ctx; onSettle: (p: Payment) => void }) {
   const shown = useCountUp(Math.abs(b), me.id);
   const mine = data.settlement.filter((p) => p.from === me.id || p.to === me.id);
   const [whole, paise] = rupees(shown).split(".");
+  const rule = <Dashes className="my-3" />;
   return (
-    <View>
-      <View className="rounded-t bg-paper px-6 pt-6">
-        <View className="flex-row items-center gap-2">
-          <View className={`h-1.5 w-1.5 rounded-full ${b > 0 ? "bg-pos-p" : b < 0 ? "bg-neg-p" : "bg-paper-2"}`} />
-          <T className="text-sm text-paper-2">{b > 0 ? "You get back" : b < 0 ? "You owe" : "You're all settled"}</T>
-        </View>
-        <T className="mt-2 text-[56px] font-bold leading-[60px] text-paper-ink">{whole}<T className="text-[28px] font-bold text-paper-2">.{paise ?? "00"}</T></T>
-        <T className="mt-1 text-[13px] text-paper-2">{rupees(total)} spent · {plural(live.filter((e) => e.kind !== "payment").length, "expense")}</T>
-        <View className="mt-4">
-          {mine.map((p, i) => {
-            const other = c.member(p.from === me.id ? p.to : p.from);
-            const paying = p.from === me.id;
-            return (
-              <View key={i} className="flex-row items-center gap-3 border-t border-dashed border-rule py-3.5">
-                <Avatar name={other?.name ?? "?"} size={36} paper />
-                <View className="flex-1">
-                  <T className="text-[15px] font-medium text-paper-ink" numberOfLines={1}>{paying ? `To ${c.label(p.to)}` : `From ${c.label(p.from)}`}</T>
-                  <T className="text-xs text-paper-2" numberOfLines={1}>
-                    {paying ? (other?.upi_id ? "Pay by UPI or cash" : "No UPI ID yet, cash only") : me.upi_id ? "They can pay you by UPI" : "Add your UPI ID to get paid"}
-                  </T>
-                </View>
-                <T className="text-[15px] font-medium text-paper-ink" style={{ fontVariant: ["tabular-nums"] }}>{rupees(p.amount_paise)}</T>
-                {paying && !data.ended && (
-                  <Tap accessibilityRole="button" onPress={() => onSettle(p)} className="h-9 justify-center rounded-full bg-paper-ink px-4">
-                    <T className="text-sm font-medium text-paper">Pay</T>
-                  </Tap>
-                )}
-              </View>
-            );
-          })}
-          {!mine.length && (
-            <View className="flex-row items-center gap-2.5 border-t border-dashed border-rule py-3.5">
-              <Icon.Check color={colors["pos-p"]} size={16} />
-              <T className="flex-1 text-sm text-paper-2">{live.length ? "Nothing to pay or collect" : "Nothing spent yet. Share the link so others can join"}</T>
-            </View>
-          )}
-        </View>
-        <View className="mb-1 mt-3 h-6 flex-row justify-between opacity-80">
-          {BARS.map((w, i) => <View key={i} className="h-6 bg-paper-ink" style={{ width: w }} />)}
-        </View>
+    <Receipt pad="px-6 pb-4 pt-4">
+      <View className="flex-row items-center gap-2">
+        <View className={`h-1.5 w-1.5 rounded-full ${b > 0 ? "bg-pos-p" : b < 0 ? "bg-neg-p" : "bg-paper-2"}`} />
+        <T mono className="text-[13px] text-paper-2">{b > 0 ? "You get back" : b < 0 ? "You owe" : "You're all settled"}</T>
       </View>
-      {/* torn foot */}
-      <Svg width="100%" height={6} viewBox="0 0 360 6" preserveAspectRatio="none" style={{ marginTop: -1 }}>
-        <Path d={`M0 0H360${Array.from({ length: 36 }, (_, i) => `L${360 - i * 10 - 5} 6L${360 - i * 10 - 10} 0`).join("")}Z`} fill={colors.paper} />
-      </Svg>
-    </View>
+      <T className="mt-2 text-[52px] font-bold leading-[58px] text-paper-ink">{whole}<T className="text-[26px] font-bold text-paper-2">.{paise ?? "00"}</T></T>
+      {mine.length > 0 && rule}
+      {mine.map((p, i) => {
+        const other = c.member(p.from === me.id ? p.to : p.from);
+        const paying = p.from === me.id;
+        return (
+          <View key={i} className="flex-row items-center gap-3 py-1.5">
+            <View className="flex-1">
+              <T mono className="text-[14px] text-paper-ink" numberOfLines={1}>{paying ? c.label(p.to) : c.label(p.from)}</T>
+              <T mono className="text-[11px] text-paper-2" numberOfLines={1}>
+                {paying ? (other?.upi_id ?? "No UPI ID yet, cash only") : me.upi_id ? "Pays you" : "Pays you · add your UPI ID to get paid"}
+              </T>
+            </View>
+            <T mono className="text-[14px] text-paper-ink">{rupees(p.amount_paise)}</T>
+            {paying && !data.ended && <Btn variant="ink" small title="Pay" onPress={() => onSettle(p)} className="h-9 px-4" />}
+          </View>
+        );
+      })}
+      {!mine.length && (
+        <View className="mt-3 flex-row items-center gap-2.5">
+          <Icon.Check color={colors["pos-p"]} size={16} />
+          <T mono className="flex-1 text-[13px] text-paper-2">{live.length ? "Nothing to pay or collect" : "Nothing spent yet. Share the link so others can join"}</T>
+        </View>
+      )}
+      {rule}
+      <T mono className="text-[12px] text-paper-2">{rupees(total)} spent · {plural(live.filter((e) => e.kind !== "payment").length, "expense")}</T>
+    </Receipt>
   );
 }
 
@@ -391,7 +385,7 @@ function UpiBox({ c }: { c: Ctx }) {
   const [busy, setBusy] = useState(false);
   if (me.upi_id && !editing) {
     return (
-      <View className="h-14 flex-row items-center gap-2.5 rounded-full border border-line bg-surface pl-5 pr-1.5">
+      <View className="h-14 flex-row items-center gap-2.5 rounded-xl border border-line-2 bg-surface-2 pl-4 pr-1.5">
         <T className="text-[13px] text-muted">Your UPI ID</T>
         <T mono className="flex-1 text-[13px]" numberOfLines={1}>{me.upi_id}</T>
         <Btn small title="Edit" onPress={() => { setValue(me.upi_id!); setEditing(true); }} className="h-11" />
@@ -413,7 +407,7 @@ function UpiBox({ c }: { c: Ctx }) {
     }
   };
   return (
-    <View className="gap-3 rounded-[20px] border border-line bg-surface p-5">
+    <View className="gap-3 rounded-2xl border border-line bg-surface p-5">
       <Label>{editing ? "Change your UPI ID" : "Add your UPI ID so people can pay you"}</Label>
       {/* First time: input and Save on one row. Editing: the input gets the full width, Cancel and Save share a row. */}
       <View className={editing ? "gap-2" : "flex-row gap-2"}>

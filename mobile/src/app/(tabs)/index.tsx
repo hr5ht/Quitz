@@ -1,11 +1,11 @@
 // Home. Signed out: every tab this phone opened or created, with who you are in it, so this list is the account.
 // Signed in: your account's groups and tabs, the same on every device.
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
-import { FadeInDown } from "react-native-reanimated";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Anim, Tap, Btn, Err, Field, Icon, Label, Logo, T, Tag, useConfirm } from "@/components/ui";
+import { type ComponentRef, useCallback, useRef, useState } from "react";
+import { ScrollView, View } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { BlurTargetView } from "expo-blur";
+import { FADE, GlassBar, usePrintRefresh, Anim, Tap, Btn, Err, Field, Icon, Label, Logo, T, Tag, useConfirm } from "@/components/ui";
 import { api, ApiError, forgetTab, rupees, savedTabs, slugFrom, tabTitle, lifeOf, type Identity, type Tab } from "@/lib/api";
 import { isSignedIn, myList, type Listed } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
@@ -16,7 +16,6 @@ export default function Home() {
   const { colors } = useTheme();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [list, setList] = useState<Listed[] | null>(null); // signed in: from your account
-  const [refreshing, setRefreshing] = useState(false);
   const [link, setLink] = useState("");
   const [error, setError] = useState("");
 
@@ -45,6 +44,9 @@ export default function Home() {
   }, []);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
+  const insets = useSafeAreaInsets();
+  const page = useRef<ComponentRef<typeof View>>(null); // the scrolling page, which the frosted top bar blurs on Android
+  const refresh = usePrintRefresh(load, insets.top + 51);
 
   const open = () => {
     const slug = slugFrom(link);
@@ -62,33 +64,30 @@ export default function Home() {
   };
 
   return (
-    <SafeAreaView edges={["top"]} className="flex-1 bg-bg">
-      <View className="flex-row items-center justify-between px-5 py-3">
-        <Logo />
-      </View>
-
+    <SafeAreaView edges={[]} className="flex-1 bg-bg">
+      {/* As on a tab: the page scrolls under a frosted logo bar that runs up behind the status bar. */}
+      <BlurTargetView ref={page} style={{ flex: 1 }}>
       <ScrollView
-        contentContainerClassName="gap-8 px-5 pb-8 pt-4"
+        contentContainerClassName="gap-8 px-5 pb-8"
+        contentContainerStyle={{ paddingTop: insets.top + 76 }}
         keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.muted}
-          onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
+        refreshControl={refresh.control}
       >
         <View className="gap-2.5">
           <Label>Got a link?</Label>
-          <View className="h-14 flex-row items-center rounded-full border border-line-2 bg-surface pl-5 pr-1.5">
+          <View className="flex-row items-center gap-3">
             <Field
               value={link} onChangeText={setLink} onSubmitEditing={open}
-              placeholder="Paste a tab link" autoCapitalize="none" autoCorrect={false} returnKeyType="go"
-              className="h-12 flex-1 border-0 bg-transparent px-0" style={{ borderWidth: 0 }}
+              placeholder="Paste a tab link" autoCapitalize="none" autoCorrect={false} returnKeyType="go" className="flex-1"
             />
-            <Btn small variant="ink" title="Open" onPress={open} className="h-11" />
+            <Btn small variant="ink" title="Open" onPress={open} />
           </View>
           <Err>{error}</Err>
         </View>
 
         {list ? (
           list.length === 0 ? (
-            <View className="items-center gap-2 rounded-[20px] border border-dashed border-line-2 px-6 py-8">
+            <View className="items-center gap-2 rounded-2xl border border-dashed border-line-2 px-6 py-8">
               <View className="mb-2 h-12 w-12 items-center justify-center rounded-2xl bg-surface-2"><Icon.Receipt color={colors.accent} size={22} /></View>
               <T className="text-[22px] font-bold">Nothing to split yet</T>
               <T className="text-center text-sm leading-5 text-muted">Tap + to open a tab. Your tabs and groups are kept on your account, on every device.</T>
@@ -108,15 +107,15 @@ export default function Home() {
           {rows === null ? (
             <T className="text-sm text-muted">Loading…</T>
           ) : rows.length === 0 ? (
-            <View className="items-center gap-2 rounded-[20px] border border-dashed border-line-2 px-6 py-8">
+            <View className="items-center gap-2 rounded-2xl border border-dashed border-line-2 px-6 py-8">
               <View className="mb-2 h-12 w-12 items-center justify-center rounded-2xl bg-surface-2"><Icon.Receipt color={colors.accent} size={22} /></View>
               <T className="text-[22px] font-bold">No tabs yet</T>
               <T className="text-center text-sm leading-5 text-muted">Tap + to open a new tab, or open a link a friend sent. It's saved here with who you are, so you never have to keep the link.</T>
             </View>
           ) : (
-            <View className="overflow-hidden rounded-[20px] border border-line bg-surface p-1.5">
+            <View className="overflow-hidden rounded-2xl border border-line bg-surface p-1.5">
               {rows.map((r, i) => (
-                <Anim key={r.slug} entering={FadeInDown.delay(i * 50).duration(350)}>
+                <Anim key={r.slug} entering={FADE}>
                   <TabCard row={r} first={i === 0} onPress={() => router.push(`/g/${r.slug}`)} onLongPress={() => remove(r.slug)} />
                 </Anim>
               ))}
@@ -126,6 +125,10 @@ export default function Home() {
         </View>
         )}
       </ScrollView>
+      </BlurTargetView>
+
+      {refresh.slipEl}
+      <GlassBar target={page}><Logo /></GlassBar>
 
       {confirmEl}
     </SafeAreaView>
@@ -141,9 +144,9 @@ function Section({ title, rows }: { title: string; rows: Listed[] }) {
         <T className="text-[30px] font-bold leading-9">{title}</T>
         <T mono className="text-[13px] text-muted">{rows.length}</T>
       </View>
-      <View className="overflow-hidden rounded-[20px] border border-line bg-surface p-1.5">
+      <View className="overflow-hidden rounded-2xl border border-line bg-surface p-1.5">
         {rows.map((r, i) => (
-          <Anim key={r.slug} entering={FadeInDown.delay(i * 50).duration(350)}>
+          <Anim key={r.slug} entering={FADE}>
             <ListCard row={r} first={i === 0} onPress={() => router.push(`/g/${r.slug}`)} />
           </Anim>
         ))}
@@ -171,7 +174,7 @@ function TabCard({ row, first, onPress, onLongPress }: { row: Row; first: boolea
   const { hours } = lifeOf(t);
   return (
     <Tap onPress={onPress} onLongPress={onLongPress} className={`flex-row items-center gap-3.5 px-3.5 py-4 ${line} ${t.ended ? "opacity-60" : ""}`}>
-      <View className="h-11 w-11 items-center justify-center rounded-full border border-line-2 bg-surface-2">
+      <View className="h-11 w-11 items-center justify-center rounded-xl border border-line-2 bg-surface-2">
         <Icon.Receipt color={colors.accent} size={19} />
       </View>
       <View className="flex-1 gap-1.5">
@@ -203,7 +206,7 @@ function ListCard({ row, first, onPress }: { row: Listed; first: boolean; onPres
   const b = row.balance;
   return (
     <Tap onPress={onPress} className={`flex-row items-center gap-3.5 px-3.5 py-4 ${first ? "" : "border-t border-line"} ${row.ended ? "opacity-60" : ""}`}>
-      <View className="h-11 w-11 items-center justify-center rounded-full border border-line-2 bg-surface-2">
+      <View className="h-11 w-11 items-center justify-center rounded-xl border border-line-2 bg-surface-2">
         {group ? <Icon.Users color={colors.accent} size={19} /> : <Icon.Receipt color={colors.accent} size={19} />}
       </View>
       <View className="flex-1 gap-1.5">

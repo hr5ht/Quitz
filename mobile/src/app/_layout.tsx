@@ -1,6 +1,4 @@
 import "../../global.css";
-import { InstrumentSans_400Regular, InstrumentSans_500Medium, InstrumentSans_600SemiBold } from "@expo-google-fonts/instrument-sans";
-import { InstrumentSerif_400Regular } from "@expo-google-fonts/instrument-serif";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -17,13 +15,20 @@ function Screens() {
   return (
     <>
       <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: "slide_from_right" }} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: "fade", animationDuration: 300 }} />
     </>
   );
 }
 
 export default function RootLayout() {
-  const [fontsReady] = useFonts({ InstrumentSans_400Regular, InstrumentSans_500Medium, InstrumentSans_600SemiBold, InstrumentSerif_400Regular });
+  // The site's fonts, cut down to Latin, punctuation and ₹ (assets/fonts); other scripts fall back to the system font.
+  const [fontsReady] = useFonts({
+    Sora_800ExtraBold: require("../../assets/fonts/Sora_800ExtraBold.ttf"),
+    SchibstedGrotesk_400Regular: require("../../assets/fonts/SchibstedGrotesk_400Regular.ttf"),
+    SchibstedGrotesk_500Medium: require("../../assets/fonts/SchibstedGrotesk_500Medium.ttf"),
+    SchibstedGrotesk_600SemiBold: require("../../assets/fonts/SchibstedGrotesk_600SemiBold.ttf"),
+    FragmentMono_400Regular: require("../../assets/fonts/FragmentMono_400Regular.ttf"),
+  });
   if (!fontsReady) return null; // a moment on first open; the splash screen covers it
   return (
     <SafeAreaProvider>

@@ -47,7 +47,7 @@ export default function Activity() {
         <T className="mb-4 text-[13px] text-muted">Every change in your groups, newest first.</T>
         <Err>{error}</Err>
         {feed === null ? (!error && <T className="text-sm text-muted">Loading…</T>) : feed.length === 0 ? (
-          <View className="items-center gap-2 rounded-[20px] border border-dashed border-line-2 px-6 py-8">
+          <View className="items-center gap-2 rounded-2xl border border-dashed border-line-2 px-6 py-8">
             <View className="mb-2 h-12 w-12 items-center justify-center rounded-2xl bg-surface-2"><Icon.History color={colors.accent} size={22} /></View>
             <T className="text-[22px] font-bold">Nothing here yet</T>
             <T className="text-center text-sm leading-5 text-muted">When anyone in your groups adds, edits or settles an expense, it shows up here.</T>

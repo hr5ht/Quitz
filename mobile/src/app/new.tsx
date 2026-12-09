@@ -2,12 +2,12 @@
 // (your name, the headcount as seats, how people join) and gets an OPEN stamp once the tab exists.
 import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { type ComponentRef, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Share, View } from "react-native";
-import Reanimated, { FadeInDown, Keyframe, ZoomIn } from "react-native-reanimated";
-import { SafeAreaView } from "react-native-safe-area-context";
-import Svg, { Path } from "react-native-svg";
-import { Anim, Btn, EASE, Err, Field, Icon, initials, Label, Logo, T, Tap, Toggle } from "@/components/ui";
+import Reanimated, { Keyframe } from "react-native-reanimated";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { BlurTargetView } from "expo-blur";
+import { FADE, GlassBar, Dashes, Anim, Barcode, Btn, EASE, Err, Field, Icon, Label, Logo, Receipt, ReceiptLabel, ReceiptRow, T, Tap, Toggle } from "@/components/ui";
 import { api, saveIdentity, tabUrl } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
 
@@ -26,6 +26,8 @@ export default function NewTab() {
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<string | null>(null); // slug
   const [copied, setCopied] = useState(false);
+  const insets = useSafeAreaInsets();
+  const page = useRef<ComponentRef<typeof View>>(null); // the scrolling page, which the frosted top bar blurs on Android
 
   const setName_i = (i: number, v: string) => setNames((n) => Object.assign([...n], { [i]: v }));
 
@@ -55,31 +57,32 @@ export default function NewTab() {
 
   const slip = <Slip name={name.trim()} people={people} protect={protect} opened={!!created} />;
 
+  // As on home and a tab: the page scrolls under a frosted bar that runs up behind the status bar.
   const head = (
-    <View className="flex-row items-center justify-between px-5 py-2">
+    <GlassBar target={page}>
       <Logo />
       <Tap accessibilityRole="button" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
-        className="h-10 flex-row items-center gap-1.5 rounded-full border border-line-2 bg-surface-2 pl-3 pr-4">
+        className="h-10 flex-row items-center gap-1.5 rounded-xl border border-line-2 bg-surface-2 pl-3 pr-4">
         <Icon.Back color={colors.text} size={16} />
         <T className="text-sm font-medium">Home</T>
       </Tap>
-    </View>
+    </GlassBar>
   );
 
   if (created) {
     const link = tabUrl(created);
     return (
-      <SafeAreaView className="flex-1 bg-bg">
-        {head}
-        <ScrollView contentContainerClassName="gap-6 px-5 pb-10 pt-6">
-          <Anim entering={ZoomIn.duration(400)} className="h-14 w-14 items-center justify-center rounded-full bg-owed">
+      <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+        <BlurTargetView ref={page} style={{ flex: 1 }}>
+        <ScrollView contentContainerClassName="gap-6 px-5 pb-10" contentContainerStyle={{ paddingTop: insets.top + 84 }}>
+          <Anim entering={FADE} className="h-14 w-14 items-center justify-center rounded-full bg-owed">
             <Icon.Check color={colors["ink-text"]} size={26} />
           </Anim>
-          <Anim entering={FadeInDown.delay(100).duration(400)} className="gap-3">
+          <Anim entering={FADE} className="gap-3">
             <Eyebrow>Tab opened</Eyebrow>
             <T className="text-[44px] font-bold leading-[48px]">Send this link to the group</T>
           </Anim>
-          <Anim entering={FadeInDown.delay(160).duration(400)} className="h-14 justify-center rounded-2xl border border-line-2 bg-surface px-5">
+          <Anim entering={FADE} className="h-14 justify-center rounded-2xl border border-line-2 bg-surface px-5">
             <T mono className="text-sm" numberOfLines={1}>{link.replace(/^https?:\/\//, "")}</T>
           </Anim>
           <T className="text-[15px] leading-6 text-muted">
@@ -100,42 +103,42 @@ export default function NewTab() {
             <T className="text-[15px] font-medium text-accent">Open the tab</T>
             <Icon.Arrow color={colors.accent} size={16} />
           </Tap>
-          <Anim entering={FadeInDown.delay(220).duration(500)}>{slip}</Anim>
+          <Anim entering={FADE}>{slip}</Anim>
         </ScrollView>
+        </BlurTargetView>
+        {head}
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-bg">
-      {head}
+    <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
+      <BlurTargetView ref={page} style={{ flex: 1 }}>
       <KeyboardAvoidingView behavior={Platform.OS === "android" ? "height" : undefined} className="flex-1">
-      <ScrollView contentContainerClassName="gap-7 px-5 pb-8 pt-6" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-        <Anim entering={FadeInDown.duration(450)} className="gap-3">
+      <ScrollView contentContainerClassName="gap-7 px-5 pb-8" contentContainerStyle={{ paddingTop: insets.top + 84 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        <Anim entering={FADE} className="gap-3">
           <Eyebrow>New tab</Eyebrow>
-          <T className="text-[44px] font-bold leading-[48px]">Open a tab for the group</T>
+          <T className="text-[44px] font-bold leading-[46px]" style={{ letterSpacing: -1.6 }}>{"Open a tab\nfor the group"}</T>
           <T className="text-[15px] leading-6 text-muted">No account needed. Open for 48 hours, read-only for a day, then deleted.</T>
         </Anim>
 
         <View className="gap-2">
-          <View className="flex-row items-baseline justify-between">
-            <Label>Your name</Label>
-            <T className="text-xs text-dim">You'll be the admin</T>
-          </View>
+          <Label>Your name · you'll be the admin</Label>
           <Field value={name} onChangeText={setName} placeholder="As your friends know you" maxLength={40} autoCapitalize="words" autoComplete="name" />
         </View>
 
-        <View className="overflow-hidden rounded-[20px] border border-line bg-surface">
+        <View className="overflow-hidden rounded-2xl border border-line bg-surface">
           <Opt title="People" sub={`Including you, up to ${MAX}`}>
-            <View className="h-10 flex-row items-center gap-1 rounded-full border border-line-2 bg-bg p-1">
+            {/* the site's stepper: two square keys with the count big between them */}
+            <View className="flex-row items-center gap-3">
               <Tap accessibilityLabel="One less" disabled={people === MIN} onPress={() => setPeople(people - 1)}
-                className={`h-8 w-8 items-center justify-center rounded-full bg-surface-2 ${people === MIN ? "opacity-30" : ""}`}>
-                <T className="text-lg leading-5">−</T>
+                className={`h-10 w-10 items-center justify-center rounded-xl border border-line-2 bg-surface-2 ${people === MIN ? "opacity-30" : ""}`}>
+                <T className="text-xl leading-6">−</T>
               </Tap>
-              <T className="w-9 text-center text-base font-medium" style={{ fontVariant: ["tabular-nums"] }}>{people}</T>
+              <T className="w-8 text-center text-[24px] font-bold">{people}</T>
               <Tap accessibilityLabel="One more" disabled={people === MAX} onPress={() => setPeople(people + 1)}
-                className={`h-8 w-8 items-center justify-center rounded-full bg-surface-2 ${people === MAX ? "opacity-30" : ""}`}>
-                <T className="text-lg leading-5">+</T>
+                className={`h-10 w-10 items-center justify-center rounded-xl border border-line-2 bg-surface-2 ${people === MAX ? "opacity-30" : ""}`}>
+                <T className="text-xl leading-6">+</T>
               </Tap>
             </View>
           </Opt>
@@ -144,11 +147,18 @@ export default function NewTab() {
             <Toggle label="Add names now" value={addNames} onChange={setAddNames} />
           </Opt>
           {addNames && (
-            <Anim entering={FadeInDown.duration(300)} className="gap-2.5 px-4 pb-4">
-              {Array.from({ length: people - 1 }, (_, i) => (
-                <Field key={i} value={names[i] ?? ""} onChangeText={(v) => setName_i(i, v)} placeholder={`Person ${i + 2}`} maxLength={40} autoCapitalize="words" />
-              ))}
-              <T className="text-xs leading-4 text-muted">Leave any blank. They tap "I'm not on the list" and add themselves.</T>
+            <Anim entering={FADE} className="px-4 pb-4">
+              {/* the names on a torn receipt, numbered like the site's pop-up: you first, then a line per person */}
+              <Receipt pad="px-5 py-2">
+                <ReceiptLabel right={`${people} people`}>Who's splitting</ReceiptLabel>
+                <ReceiptRow no="01"><T mono className="text-[15px] text-paper-ink">{name.trim() || "You"} <T mono className="text-[11px] text-paper-2">· admin</T></T></ReceiptRow>
+                {Array.from({ length: people - 1 }, (_, i) => (
+                  <ReceiptRow key={i} no={String(i + 2).padStart(2, "0")} last={i === people - 2}>
+                    <Field className="h-12 border-0 text-paper-ink" value={names[i] ?? ""} onChangeText={(v) => setName_i(i, v)} placeholder={`Person ${i + 2}`} maxLength={40} autoCapitalize="words" />
+                  </ReceiptRow>
+                ))}
+                <Dashes /><T mono className="pb-1 pt-2.5 text-[11px] leading-4 text-paper-2">Leave any blank. They tap "I'm not on the list" and add themselves.</T>
+              </Receipt>
             </Anim>
           )}
 
@@ -156,29 +166,28 @@ export default function NewTab() {
             <Toggle label="Password protect" value={protect} onChange={setProtect} />
           </Opt>
           {protect && (
-            <Anim entering={FadeInDown.duration(300)} className="gap-2.5 px-4 pb-4">
-              <Field value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" maxLength={100}
-                placeholder="Your password, at least 4 characters" />
-              <T className="text-xs leading-4 text-muted">You need it to open the tab as the admin, on this phone too. Everyone else creates their own the first time they pick their name.</T>
+            <Anim entering={FADE} className="px-4 pb-4">
+              <Receipt pad="px-5 py-2">
+                <ReceiptLabel right="4+ characters">Admin lock</ReceiptLabel>
+                <ReceiptRow no={<Icon.Lock color={colors["paper-2"]} size={16} />} last>
+                  <Field className="h-12 border-0 text-paper-ink" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" maxLength={100} placeholder="Your password" />
+                </ReceiptRow>
+                <Dashes /><T mono className="pb-1 pt-2.5 text-[11px] leading-4 text-paper-2">You need it to open the tab as the admin, on this phone too. Everyone else creates their own the first time they pick their name.</T>
+              </Receipt>
             </Anim>
           )}
         </View>
 
         <View className="gap-3">
           <Err>{error}</Err>
-          <Btn variant="ink" title="Open tab" busy={busy} onPress={create} />
+          <Btn variant="ink" title="Open tab" busy={busy} onPress={create} after={<Icon.Arrow color={colors["ink-text"]} size={16} />} />
         </View>
 
-        <View className="gap-3">
-          <Label>Your tab, as it'll print</Label>
-          {slip}
-        </View>
-
-        <Tap accessibilityRole="link" onPress={() => router.push({ pathname: "/login", params: { mode: "signup" } })} className="items-center py-1">
-          <T className="text-sm text-muted">Want your tabs on every device? <T className="text-sm font-medium text-accent">Create an account</T></T>
-        </Tap>
+        {slip}
       </ScrollView>
       </KeyboardAvoidingView>
+      </BlurTargetView>
+      {head}
     </SafeAreaView>
   );
 }
@@ -196,7 +205,7 @@ function Opt({ title, sub, line, children }: { title: string; sub: string; line?
   return (
     <View className={`flex-row items-center justify-between gap-4 p-4 ${line ? "border-t border-line" : ""}`}>
       <View className="flex-1 gap-0.5">
-        <T className="text-[15px] font-medium">{title}</T>
+        <T className="text-[16px]">{title}</T>
         <T className="text-[13px] text-muted">{sub}</T>
       </View>
       {children}
@@ -204,60 +213,48 @@ function Opt({ title, sub, line, children }: { title: string; sub: string; line?
   );
 }
 
-// The website's live receipt: who opened it, the headcount as seats (you first), how people join, the rules, and
-// an OPEN stamp that lands once the tab exists.
+// The website's new-tab receipt: quitz and its line, the number, when, how many and who's admin, nothing spent or owed
+// yet, and an OPEN stamp that waits faintly and lands once the tab exists.
 const stampIn = new Keyframe({
   0: { opacity: 0, transform: [{ scale: 1.8 }] },
   100: { opacity: 1, transform: [{ scale: 1 }], easing: EASE },
-}).duration(420);
+}).duration(450);
 
-function Slip({ name, people, protect, opened }: { name: string; people: number; protect: boolean; opened: boolean }) {
+function Slip({ name, people, opened }: { name: string; people: number; protect: boolean; opened: boolean }) {
   const { colors } = useTheme();
-  const shown = Math.min(people, 12);
-  const line = (k: string, v: string, total?: boolean) => (
-    <View className="flex-row justify-between py-1">
-      <T mono className={`text-[12px] ${total ? "text-paper-ink" : "text-paper-2"}`}>{k}</T>
-      <T mono className="text-[12px] text-paper-ink" numberOfLines={1}>{v}</T>
+  const line = (k: string, v: string) => (
+    <View className="flex-row justify-between gap-3 py-0.5">
+      <T mono className="text-[13px] text-paper-2">{k}</T>
+      <T mono className="shrink text-[13px] text-paper-ink" numberOfLines={1}>{v}</T>
     </View>
   );
-  const rule = <View className="my-3 border-t border-dashed border-rule" />;
-  return (
-    <View className="mx-4">
-      <View className="rounded-t bg-paper px-6 pt-6">
-        <T mono className="text-center text-[15px] tracking-[3px] text-paper-ink">NEW TAB</T>
-        <T mono className="mt-1 text-center text-[11px] text-paper-2">quitz · opened today</T>
-        {rule}
-        {line("Opened by", name || "You")}
-        {line("People", String(people))}
-        {line("Joining", protect ? "Name + password" : "Pick a name")}
-        {line("Open for", "48 hours")}
-        {line("Then", "Read-only, 1 day")}
-        {rule}
-        <T mono className="text-[11px] text-paper-2">Seats</T>
-        <View className="mt-2 flex-row flex-wrap gap-1.5">
-          <View className="h-7 min-w-7 items-center justify-center rounded-full bg-paper-ink px-1.5">
-            <T className="text-[10px] font-medium text-paper">{name ? initials(name) : "You"}</T>
-          </View>
-          {Array.from({ length: shown - 1 }, (_, i) => <View key={i} className="h-7 w-7 rounded-full border border-dashed border-paper-2" />)}
-          {people > shown && <View className="h-7 items-center justify-center rounded-full px-1.5"><T className="text-[11px] text-paper-2">+{people - shown}</T></View>}
-        </View>
-        {rule}
-        {line("Spent so far", "₹0.00", true)}
-        <View className="mb-1 mt-3 h-5 flex-row justify-between opacity-80">
-          {[2, 1, 3, 1, 2, 1, 1, 3, 2, 1, 2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 1, 3, 1, 2, 2, 1, 3, 1, 2, 1].map((w, i) => <View key={i} className="h-5 bg-paper-ink" style={{ width: w }} />)}
-        </View>
-        {opened && (
-          // Lands with a scale on the outer view; the tilt lives on the inner one, so it stays after the landing.
-          <Reanimated.View entering={stampIn} style={{ position: "absolute", right: 20, top: 210 }}>
-            <View style={{ borderRadius: 6, borderWidth: 2, borderColor: colors["neg-p"], paddingHorizontal: 12, paddingVertical: 4, transform: [{ rotate: "-14deg" }] }}>
-              <T mono className="text-[22px] tracking-[4px]" style={{ color: colors["neg-p"] }}>OPEN</T>
-            </View>
-          </Reanimated.View>
-        )}
-      </View>
-      <Svg width="100%" height={10} viewBox="0 0 240 10" preserveAspectRatio="none">
-        <Path d={`M0 0H240V2${Array.from({ length: 24 }, (_, i) => `L${240 - i * 10 - 5} 10L${240 - i * 10 - 10} 2`).join("")}Z`} fill={colors.paper} />
-      </Svg>
+  const rule = <Dashes className="my-3" />;
+  const created = new Date().toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+  const stamp = (
+    <View style={{ borderRadius: 6, borderWidth: 2.5, borderStyle: opened ? "solid" : "dashed", borderColor: colors["pos-p"], paddingHorizontal: 14, paddingVertical: 5,
+      transform: [{ rotate: "-9deg" }], opacity: opened ? 1 : 0.3 }}>
+      <T className="text-[20px] font-bold text-pos-p">OPEN</T>
     </View>
+  );
+  return (
+    <Receipt>
+      <View className="items-center pt-2"><Logo size={24} /></View>
+      <T mono className="mt-1.5 text-center text-[12px] text-paper-2">Split it. Settle it. Call it quits.</T>
+      {rule}
+      {line("No.", "#new-tab")}
+      {line("Created", created)}
+      {line("People", String(people))}
+      {line("Admin", name || "You")}
+      {rule}
+      <View className="flex-row justify-between"><T mono className="text-[15px] text-paper-ink">Spent</T><T mono className="text-[15px] text-paper-ink">₹0</T></View>
+      {rule}
+      <T mono className="text-[11px] uppercase text-paper-2">Settle up</T>
+      <T mono className="mt-1 text-[13px] text-paper-2">Nobody owes anything yet</T>
+      <View className="my-3 items-center">{opened ? <Reanimated.View entering={stampIn}>{stamp}</Reanimated.View> : stamp}</View>
+      {rule}
+      <Barcode code="new-tab" />
+      <T mono className="mt-3 text-center text-[12px] text-paper-ink">Thank you for splitting with quitz</T>
+      <T mono className="mt-1 pb-2 text-center text-[11px] text-paper-2">quitz.tech</T>
+    </Receipt>
   );
 }

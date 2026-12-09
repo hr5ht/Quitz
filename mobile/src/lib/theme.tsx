@@ -1,20 +1,18 @@
-// The website's palette (static/app.css :root): near-black, hairlines, one brass accent, green and red only for money,
-// and the cream paper of the bill. The app is dark only.
+// The website's dark palette (frontend/app.css :root.dark): a warm night table, dark receipt paper, one green.
+// The app is dark only, like the site.
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { Platform, View } from "react-native";
 import { vars as cssVars } from "nativewind";
 
 const colors = {
-  bg: "#070708", surface: "#111114", "surface-2": "#1a1a1e", "surface-3": "#26262b", line: "#19191c", "line-2": "#27272b",
-  text: "#f4f4f2", muted: "#a3a3a8", dim: "#6c6c73", accent: "#e3c79b", "accent-text": "#1a1408",
-  ink: "#f4f4f2", "ink-text": "#0a0a0b", owe: "#ff7b72", owed: "#5fd39b",
-  paper: "#f3efe6", "paper-ink": "#1d1a16", "paper-2": "#6f675b", rule: "#c9bfac", "pos-p": "#1d7a4c", "neg-p": "#b4432e",
+  bg: "#12110e", surface: "#1c1a16", "surface-2": "#24221d", "surface-3": "#302d26", line: "#2a2721", "line-2": "#3d392f",
+  text: "#f2ede2", muted: "#b3ab9b", dim: "#7d7667", accent: "#4cb282", "accent-text": "#0b140f",
+  ink: "#4cb282", "ink-text": "#0b140f", edge: "#2a6e4d", owe: "#ef8a75", owed: "#4cb282",
+  paper: "#1a1814", "paper-ink": "#f2ede2", "paper-2": "#9a9282", rule: "#3d392f", "pos-p": "#4cb282", "neg-p": "#ef8a75",
 };
-export type Colors = typeof colors;
-
-export const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: 'ui-monospace, "SF Mono", Menlo, monospace' });
-// Instrument Serif for titles and big amounts, Instrument Sans for everything else, loaded in _layout.
-export const FONTS = { serif: "InstrumentSerif_400Regular", sans: "InstrumentSans_400Regular", medium: "InstrumentSans_500Medium", semibold: "InstrumentSans_600SemiBold" };
+// The site's three fonts, loaded in _layout: Sora for titles and big amounts, Schibsted Grotesk for text, Fragment Mono for figures.
+export const MONO = "FragmentMono_400Regular";
+export const FONTS = { serif: "Sora_800ExtraBold", sans: "SchibstedGrotesk_400Regular", medium: "SchibstedGrotesk_500Medium", semibold: "SchibstedGrotesk_600SemiBold" };
 
 // The colour variables as a style: on the app's root, and on each pop-up's root (they render in their own native window).
 const vars = cssVars(Object.fromEntries(Object.entries(colors).map(([k, v]) => [`--${k}`, v])));

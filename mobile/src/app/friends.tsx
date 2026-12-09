@@ -62,7 +62,7 @@ export default function Friends() {
       <BackBar title="Friends" />
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === "android" ? "height" : undefined}>
         <ScrollView contentContainerClassName="gap-8 px-5 pb-16 pt-4" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-          <View className="gap-2.5 rounded-[20px] border border-line bg-surface p-5">
+          <View className="gap-2.5 rounded-2xl border border-line bg-surface p-5">
             <T className="text-[13px] leading-5 text-muted">Add a friend by email. If they're new to quitz, your request waits until they sign up.</T>
             <Label>Their email</Label>
             <Field value={email} onChangeText={setEmail} onSubmitEditing={add} placeholder="friend@example.com"

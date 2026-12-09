@@ -2,9 +2,8 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
-import { FadeIn, FadeInDown } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Anim, Btn, Err, Field, Icon, Label, Logo, T, Tap } from "@/components/ui";
+import { FADE, Anim, Btn, Err, Field, Icon, Label, Logo, T, Tap } from "@/components/ui";
 import { forgotPassword, signIn, signUp } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 
@@ -64,12 +63,12 @@ export default function Login() {
         <View className="flex-row items-center justify-between px-5 py-2">
           <Logo />
           <Tap accessibilityRole="button" accessibilityLabel="Close" onPress={done}
-            className="h-10 w-10 items-center justify-center rounded-full border border-line-2 bg-surface-2">
+            className="h-10 w-10 items-center justify-center rounded-xl border border-line-2 bg-surface-2">
             <Icon.X color={colors.text} size={18} />
           </Tap>
         </View>
         <ScrollView contentContainerClassName="gap-7 px-5 pb-8 pt-8" keyboardShouldPersistTaps="handled">
-          <Anim key={mode} entering={FadeInDown.duration(400)} className="gap-3">
+          <Anim key={mode} entering={FADE} className="gap-3">
             <View className="flex-row items-center gap-2.5">
               <View className="h-px w-4 bg-accent" />
               <T className="text-sm text-accent">Your account</T>
@@ -80,7 +79,7 @@ export default function Login() {
 
           <View className="gap-4">
             {mode === "signup" && (
-              <Anim entering={FadeIn.duration(250)} className="gap-2">
+              <Anim entering={FADE} className="gap-2">
                 <Label>Your name</Label>
                 <Field value={name} onChangeText={setName} placeholder="As your friends know you" maxLength={40} autoCapitalize="words" autoComplete="name" />
               </Anim>

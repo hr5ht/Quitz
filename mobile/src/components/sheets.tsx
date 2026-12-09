@@ -8,9 +8,9 @@ import { ActivityIndicator, Linking, Platform, Share, View } from "react-native"
 import { SvgXml } from "react-native-svg";
 import { captureRef } from "react-native-view-shot";
 import { PeopleSheet, myFriends, type Friend, type Pick } from "@/components/people";
-import { Avatar, Tap, Btn, Err, Field, Icon, Label, MenuRow, Rows, Sheet, T, useConfirm, type ToastMsg } from "@/components/ui";
+import { Avatar, Tap, Btn, Dashes, Err, Field, Icon, Label, Logo, MenuRow, Receipt, Rows, Sheet, T, useConfirm, type ToastMsg } from "@/components/ui";
 import {
-  BASE, forgetTab, plainAmount, plural, rupees, tabUrl, toPaise, UPI_HINT,
+  BASE, forgetTab, plainAmount, rupees, tabUrl, toPaise, UPI_HINT,
   type Expense, type Identity, type Member, type Payment, type Tab,
 } from "@/lib/api";
 import { authed } from "@/lib/auth";
@@ -115,10 +115,10 @@ export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boole
       </View>
       <View className="gap-2">
         <Label>Split</Label>
-        <View className="flex-row gap-1 rounded-full border border-line-2 bg-surface-2 p-1">
+        <View className="flex-row gap-1 rounded-xl border border-line-2 bg-surface-2 p-1">
           {(["equal", "exact"] as const).map((s) => (
             <Tap key={s} accessibilityRole="radio" accessibilityState={{ checked: split === s }} onPress={() => setSplit(s)}
-              className={`h-10 flex-1 items-center justify-center rounded-full ${split === s ? "bg-ink" : ""}`}>
+              className={`h-10 flex-1 items-center justify-center rounded-lg ${split === s ? "bg-ink" : ""}`}>
               <T className={`text-sm font-medium ${split === s ? "text-ink-text" : ""}`}>{s === "equal" ? "Equally" : "Exact amounts"}</T>
             </Tap>
           ))}
@@ -130,7 +130,7 @@ export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boole
               return (
                 <Tap key={m.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
                   onPress={() => setPicked(on ? picked.filter((x) => x !== m.id) : [...picked, m.id])}
-                  className={`h-11 max-w-full justify-center rounded-full border px-4 ${on ? "border-ink bg-ink" : "border-line-2 bg-surface"}`}>
+                  className={`h-11 max-w-full justify-center rounded-xl border px-4 ${on ? "border-ink bg-ink" : "border-line-2 bg-surface"}`}>
                   <T className={`text-sm ${on ? "font-semibold text-ink-text" : "text-muted"}`} numberOfLines={1}>{m.name}</T>
                 </Tap>
               );
@@ -286,7 +286,7 @@ export function PaySheet({ c, p: next, onClose }: { c: Ctx; p: Payment | null; o
           )}
           <View className="gap-1.5">
             <T className="text-sm text-muted">Or pay by hand to this UPI ID</T>
-            <View className="h-14 flex-row items-center gap-2 rounded-full border border-line-2 bg-surface pl-5 pr-1.5">
+            <View className="h-14 flex-row items-center gap-2 rounded-xl border border-line-2 bg-surface-2 pl-4 pr-1.5">
               <T mono className="flex-1 text-sm" numberOfLines={1}>{to.upi_id}</T>
               <Btn small title={copied ? "Copied" : "Copy"} onPress={async () => { await Clipboard.setStringAsync(to.upi_id!); setCopied(true); setTimeout(() => setCopied(false), 1500); }} />
             </View>
@@ -551,18 +551,29 @@ export async function shareCsv(data: Tab) {
 }
 
 // The website's summary receipt, drawn as a view and shared as a PNG. Always light, like the website's image.
-const R = { bg: "#fafaf9", text: "#0d0d0c", muted: "#6b6963", line: "#d4d2ce", accent: "#2b4bff" };
-
-export function SummarySheet({ data, open, onClose }: { data: Tab; open: boolean; onClose: () => void }) {
+// The website's saved receipt image (split.js, download-png), rebuilt from the app's receipt pieces and captured to a PNG:
+// quitz and its line, No./Created/People, Spent, Settle up, Transfers, a stamp, a barcode from the tab's code, thank you.
+export function SummarySheet({ data, slug, me, open, onClose }: { data: Tab; slug: string; me?: number; open: boolean; onClose: () => void }) {
   const ref = useRef<ComponentRef<typeof View>>(null);
+  const { colors: c } = useTheme();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Laid out at the site's fixed 576px width whatever the screen, then shown scaled to fit: the PNG is the same on every phone.
+  const [fit, setFit] = useState({ w: 0, h: 0 });
   const nameOf = (id: number) => data.members.find((m) => m.id === id)?.name ?? "?";
-  const money = (p: number) => rupees(p).replace(/\.00$/, "");
-  const expenses = liveExpenses(data);
-  const total = expenses.reduce((a, e) => a + e.amount_paise, 0);
+  const money = (p: number) => rupees(p).replace(/\.00$/, ""); // ₹650, not ₹650.00
+  const total = liveExpenses(data).reduce((a, e) => a + e.amount_paise, 0);
   const payments = data.expenses.filter((e) => !e.deleted && e.kind === "payment").reverse();
-  const date = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const created = data.created_at
+    ? new Date(data.created_at * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })
+    : "—"; // an older server
+  const left = data.settlement;
+  // The same bars every time for the same tab, from the site's seeded generator: decoration only.
+  const bars: number[][] = [];
+  let seed = [...slug].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32;
+  for (let x = 0; x < 238;) { const w = 1 + Math.floor(rnd() * 3), gap = 1 + Math.floor(rnd() * 3); bars.push([w, gap]); x += w + gap; }
+
   const share = async () => {
     setBusy(true);
     try {
@@ -574,52 +585,57 @@ export function SummarySheet({ data, open, onClose }: { data: Tab; open: boolean
       setBusy(false);
     }
   };
-  const t = (size: number, color = R.text, weight: "400" | "600" | "700" = "400") => ({ fontSize: size, color, fontWeight: weight });
+  const rule = <View className="my-2.5"><Dashes /></View>;
+  const row = (l: string, r: string, lc = c["paper-ink"], rc = lc, size = 14, mine = false) => (
+    <View className="flex-row justify-between gap-4 py-[3px]" style={mine ? { marginHorizontal: -10, paddingHorizontal: 10, backgroundColor: "rgba(76,178,130,0.16)" } : undefined}>
+      <T mono numberOfLines={1} className="shrink" style={{ fontSize: size, color: lc }}>{l}</T>
+      <T mono numberOfLines={1} style={{ fontSize: size, color: rc, flexShrink: 0 }}>{r}</T>
+    </View>
+  );
+  const label = (s: string) => <T mono className="pb-1 pt-2 text-xs text-paper-2">{s}</T>;
+  const stamp = left.length ? "SETTLE UP" : "ALL SQUARE", sc = left.length ? c["neg-p"] : c["pos-p"];
+
   return (
     <Sheet open={open} onClose={onClose} kicker="PNG" title="Summary image" footer={<Btn variant="accent" className="flex-1" busy={busy} title="Share image" onPress={share} />}>
-      <View ref={ref} collapsable={false} style={{ backgroundColor: R.bg, padding: 24, borderWidth: 1, borderColor: R.line }}>
-        <T style={t(24, R.text, "700")}>{data.name}</T>
-        <T style={[t(12, R.muted), { marginTop: 6 }]}>
-          {date} · {money(total)} spent · {plural(expenses.length, "expense")} · {plural(data.members.length, "person").replace("persons", "people")}
-        </T>
-        <View style={{ height: 1, backgroundColor: R.line, marginVertical: 16 }} />
-        <T style={[t(11, R.muted, "600"), { letterSpacing: 1 }]}>BALANCES</T>
-        {data.members.map((m) => {
-          const b = data.balances[m.id] || 0;
-          const lines = [
-            ...data.settlement.filter((p) => p.from === m.id).map((p) => [`pays ${nameOf(p.to)}`, p.amount_paise] as const),
-            ...data.settlement.filter((p) => p.to === m.id).map((p) => [`gets from ${nameOf(p.from)}`, p.amount_paise] as const),
-          ];
-          return (
-            <View key={m.id} style={{ marginTop: 12 }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                <T style={t(15, R.text, "600")}>{m.name}</T>
-                {b ? <T style={t(15, b > 0 ? R.accent : R.text, "700")}><T style={t(12, R.muted)}>{b > 0 ? "gets back " : "owes "}</T>{money(Math.abs(b))}</T>
-                  : <T style={t(13, R.muted)}>settled</T>}
-              </View>
-              {lines.map(([what, amt], i) => (
-                <View key={i} style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 4, marginLeft: 5, paddingLeft: 12, borderLeftWidth: 1, borderColor: R.line }}>
-                  <T style={t(12, R.muted)}>{what}</T><T style={t(12, R.muted)}>{money(amt)}</T>
-                </View>
-              ))}
+      {/* the table the paper lies on, captured with it */}
+      <View onLayout={(e) => setFit((f) => ({ ...f, w: e.nativeEvent.layout.width }))} style={{ height: fit.w ? fit.h * (fit.w / 576) : undefined, overflow: "hidden" }}>
+      <View style={{ width: 576, transformOrigin: "top left", transform: [{ scale: fit.w ? fit.w / 576 : 1 }] }}>
+      <View ref={ref} collapsable={false} onLayout={(e) => setFit((f) => ({ ...f, h: e.nativeEvent.layout.height }))} style={{ width: 576, backgroundColor: c.bg, padding: 36 }}>
+        <Receipt pad="px-8 pb-3 pt-6">
+          <View className="items-center gap-2">
+            <Logo size={26} />
+            <T mono className="text-xs text-paper-2">Split it. Settle it. Call it quits.</T>
+          </View>
+          {rule}
+          {row("No.", `#${slug}`, c["paper-2"], c["paper-ink"])}
+          {row("Created", created, c["paper-2"], c["paper-ink"])}
+          {row("People", String(data.members.length), c["paper-2"], c["paper-ink"])}
+          {rule}
+          {row("Spent", money(total), c["paper-ink"], c["paper-ink"], 17)}
+          {rule}
+          {label(left.length ? "SETTLE UP" : "NOBODY OWES ANYTHING")}
+          {left.map((p, i) => <View key={i}>{row(`${nameOf(p.from)} pays ${nameOf(p.to)}`, money(p.amount_paise), undefined, undefined, 14, p.from === me || p.to === me)}</View>)}
+          {payments.length > 0 && <>
+            {rule}
+            {label("TRANSFERS")}
+            {payments.map((p) => <View key={p.id}>{row(`${nameOf(p.paid_by)} paid ${nameOf(payee(p))}`, `${money(p.amount_paise)} · ${payMethod(p)}`, c["paper-ink"], c["paper-2"])}</View>)}
+          </>}
+          {/* the stamp: green when everyone's square, red while money is still owed */}
+          <View className="items-center py-7">
+            <View style={{ transform: [{ rotate: "-9deg" }], borderWidth: 3, borderColor: sc, borderRadius: 7, paddingHorizontal: 16, height: 40, justifyContent: "center" }}>
+              <T className="text-[22px] font-bold" style={{ color: sc }}>{stamp}</T>
             </View>
-          );
-        })}
-        {payments.length > 0 && <>
-          <View style={{ height: 1, backgroundColor: R.line, marginVertical: 16 }} />
-          <T style={[t(11, R.muted, "600"), { letterSpacing: 1 }]}>PAYMENTS MADE</T>
-          {payments.map((p) => (
-            <View key={p.id} style={{ marginTop: 10 }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                <T style={t(14, R.text, "600")}>{nameOf(p.paid_by)} paid {nameOf(payee(p))}</T>
-                <T style={t(14, R.text, "600")}>{money(p.amount_paise)}</T>
-              </View>
-              <T style={t(11, R.muted)}>{payMethod(p)} · {when(p.created_at)}</T>
-            </View>
-          ))}
-        </>}
-        <View style={{ height: 1, backgroundColor: R.line, marginVertical: 16 }} />
-        <T style={t(11, R.muted)}>Split with quitz</T>
+          </View>
+          {rule}
+          <View className="items-center pt-3">
+            <View className="h-[46px] flex-row">{bars.map(([w, gap], i) => <View key={i} style={{ width: w, marginRight: gap, backgroundColor: c["paper-ink"] }} />)}</View>
+            <T mono className="mt-2 text-[11px] text-paper-2">* {slug} *</T>
+            <T mono className="mt-4 text-center text-[13px] text-paper-ink">Thank you for splitting with quitz</T>
+            <T mono className="mt-1 pb-3 text-[11px] text-paper-2">quitz.tech</T>
+          </View>
+        </Receipt>
+      </View>
+      </View>
       </View>
       <Err>{error}</Err>
     </Sheet>

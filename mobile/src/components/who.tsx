@@ -1,9 +1,8 @@
 // "Who are you?": the website's picker. Pick your name (and enter or create a password on a protected tab), or join.
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
-import { FadeInDown } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Anim, Tap, Btn, Err, Field, Icon, Label, T } from "@/components/ui";
+import { FADE, Dashes, Anim, Tap, Btn, Err, Field, Icon, Label, Receipt, ReceiptLabel, ReceiptRow, T } from "@/components/ui";
 import { api, UPI_HINT, type Identity, type Member, type Tab } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
 
@@ -93,7 +92,7 @@ export function Who({ slug, data, identity, known, setIdentity, reload, onClose 
         )}
       </View>
       <ScrollView contentContainerClassName="gap-5 px-5 pb-10" keyboardShouldPersistTaps="handled">
-        <Anim key={step} entering={FadeInDown.duration(400)} className="gap-3">
+        <Anim key={step} entering={FADE} className="gap-3">
           <View className="flex-row items-center gap-2">
             <Icon.Link color={colors.muted} size={14} />
             <Label>{data.ended ? "Closed tab" : "Live tab"}</Label>
@@ -110,11 +109,11 @@ export function Who({ slug, data, identity, known, setIdentity, reload, onClose 
 
         {step === "list" && (
           <>
-            <View className="gap-px overflow-hidden rounded-[20px] border border-line bg-line">
+            <View className="gap-px overflow-hidden rounded-2xl border border-line bg-line">
               {data.members.map((m, i) => {
                 const current = m.id === identity.me && known;
                 return (
-                  <Anim key={m.id} entering={FadeInDown.delay(80 + Math.min(i, 5) * 50).duration(400)}>
+                  <Anim key={m.id} entering={FADE}>
                     <Tap accessibilityRole="button" onPress={() => pick(m)}
                       className={`h-[60px] flex-row items-center gap-3 bg-surface px-4 ${current ? "border-l-2 border-accent" : ""}`}>
                       <View className={`h-9 w-9 items-center justify-center rounded-full ${current ? "bg-accent" : m.id === data.admin_id ? "bg-ink" : "bg-surface-3"}`}>
@@ -123,7 +122,7 @@ export function Who({ slug, data, identity, known, setIdentity, reload, onClose 
                         </T>
                       </View>
                       <T className={`flex-1 text-base font-medium ${current ? "text-accent" : ""}`} numberOfLines={1}>{m.name}</T>
-                      {m.id === data.admin_id && <T mono className="rounded-full border border-line-2 px-2 py-0.5 text-[11px] text-muted">admin</T>}
+                      {m.id === data.admin_id && <T mono className="rounded-md border border-line-2 px-2 py-0.5 text-[11px] text-muted">admin</T>}
                       {current && <Icon.Check color={colors.accent} size={18} />}
                     </Tap>
                   </Anim>
@@ -144,38 +143,40 @@ export function Who({ slug, data, identity, known, setIdentity, reload, onClose 
         )}
 
         {step === "join" && (
-          <Anim entering={FadeInDown.duration(400)} className="gap-4">
-            <View className="gap-2 rounded-[20px] border border-line bg-surface p-5">
-              <Label>Your name</Label>
-              <Field value={joinName} onChangeText={setJoinName} maxLength={40} placeholder="As your friends know you" autoComplete="given-name" autoCapitalize="words" autoFocus />
+          <Anim entering={FADE} className="gap-4">
+            <Receipt pad="px-5 py-2">
+              <ReceiptLabel>Joining</ReceiptLabel>
+              <ReceiptRow no={<Icon.User color={colors["paper-2"]} size={16} />} last={!data.protected}>
+                <Field className="h-12 border-0 text-paper-ink" value={joinName} onChangeText={setJoinName} maxLength={40} placeholder="Your name, as friends know you" autoComplete="given-name" autoCapitalize="words" autoFocus />
+              </ReceiptRow>
               {data.protected && (
-                <>
-                  <Label className="mt-2">Create a password</Label>
-                  <Field value={joinPw} onChangeText={setJoinPw} secureTextEntry maxLength={100} autoComplete="new-password" placeholder="At least 4 characters" />
-                  <T className="text-[13px] text-muted">You'll need it to open the tab as you on another phone.</T>
-                </>
+                <ReceiptRow no={<Icon.Lock color={colors["paper-2"]} size={16} />} last>
+                  <Field className="h-12 border-0 text-paper-ink" value={joinPw} onChangeText={setJoinPw} secureTextEntry maxLength={100} autoComplete="new-password" placeholder="Create a password, 4+ characters" />
+                </ReceiptRow>
               )}
-              <T className="text-[13px] text-muted">You can add your UPI ID once you're in.</T>
-              <Err>{error}</Err>
-            </View>
+              <Dashes /><T mono className="pb-1 pt-2.5 text-[11px] leading-4 text-paper-2">{data.protected ? "You'll need the password to open the tab as you on another phone. " : ""}You can add your UPI ID once you're in.</T>
+            </Receipt>
+            <Err>{error}</Err>
             <Btn variant="ink" title="Join tab" busy={busy} disabled={!joinName.trim()} onPress={join} />
             <Btn variant="dashed" title="Back to the list" onPress={back} />
           </Anim>
         )}
 
         {step === "enter" && picking && (
-          <Anim entering={FadeInDown.duration(400)} className="gap-4">
-            <View className="gap-2 rounded-[20px] border border-line bg-surface p-5">
-              <Label>{picking.legacy ? "Admin password" : create ? "Create a password" : "Your password"}</Label>
-              <Field value={pw} onChangeText={setPw} secureTextEntry maxLength={100} autoFocus onSubmitEditing={enter}
-                placeholder={create ? "At least 4 characters" : ""} autoComplete={create ? "new-password" : "current-password"} />
-              <T className="text-[13px] leading-5 text-muted">
+          <Anim entering={FADE} className="gap-4">
+            <Receipt pad="px-5 py-2">
+              <ReceiptLabel right={picking.member.name}>{picking.legacy ? "Admin password" : create ? "Create a password" : "Your password"}</ReceiptLabel>
+              <ReceiptRow no={<Icon.Lock color={colors["paper-2"]} size={16} />} last>
+                <Field className="h-12 border-0 text-paper-ink" value={pw} onChangeText={setPw} secureTextEntry maxLength={100} autoFocus onSubmitEditing={enter}
+                  placeholder={create ? "At least 4 characters" : "Password"} autoComplete={create ? "new-password" : "current-password"} />
+              </ReceiptRow>
+              <Dashes /><T mono className="pb-1 pt-2.5 text-[11px] leading-4 text-paper-2">
                 {picking.legacy ? "This is the admin's name, so it needs the admin password."
                   : create ? `First time as ${picking.member.name}. You'll need this password to open the tab as ${picking.member.name} on another phone.`
                   : `Enter the password you created for ${picking.member.name}.`}
               </T>
-              <Err>{error}</Err>
-            </View>
+            </Receipt>
+            <Err>{error}</Err>
             <Btn variant="ink" title={create ? "Create and continue" : "Unlock"} busy={busy} disabled={!pw} onPress={enter} />
             <Btn variant="dashed" title="Not you? Back to the list" onPress={back} />
           </Anim>

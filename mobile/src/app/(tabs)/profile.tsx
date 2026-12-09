@@ -3,9 +3,8 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
-import { FadeInDown } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Anim, Avatar, Btn, Err, Field, Icon, Label, Logo, MenuRow, Rows, Sheet, T, useConfirm } from "@/components/ui";
+import { FADE, Anim, Avatar, Btn, Err, Field, Icon, Label, Logo, MenuRow, Rows, Sheet, T, useConfirm } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { authed, deleteAccount, isSignedIn, signOut, type Me } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
@@ -84,8 +83,8 @@ export default function Profile() {
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === "android" ? "height" : undefined}>
       <ScrollView contentContainerClassName="gap-8 px-5 pb-36 pt-4" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         {me === undefined ? null : me ? (
-          <Anim entering={FadeInDown.delay(80).duration(450)} className="gap-4">
-            <View className="items-center gap-3 rounded-[20px] border border-line bg-surface px-5 py-7">
+          <Anim entering={FADE} className="gap-4">
+            <View className="items-center gap-3 rounded-2xl border border-line bg-surface px-5 py-7">
               <Avatar name={me.name} size={72} />
               <T className="text-[30px] font-bold leading-9" numberOfLines={1}>{me.name}</T>
               <T className="text-sm text-muted">{me.email}</T>
@@ -94,7 +93,7 @@ export default function Profile() {
               <MenuRow icon={Icon.Users} title="Friends" sub="Requests, and people you split with" onPress={() => router.push("/friends")} />
               <MenuRow icon={Icon.History} title="Activity" sub="Every change in your groups" onPress={() => router.push("/activity")} />
             </Rows>
-            <View className="gap-2.5 rounded-[20px] border border-line bg-surface p-5">
+            <View className="gap-2.5 rounded-2xl border border-line bg-surface p-5">
               <View className="mb-1 flex-row items-center justify-between">
                 <T className="text-[22px] font-bold">Your details</T>
                 {!editing && <Btn small title="Edit" onPress={() => setEditing(true)} className="h-8 px-3" />}
@@ -125,21 +124,21 @@ export default function Profile() {
                 </>
               )}
             </View>
-            <View className="gap-3 rounded-[20px] border border-line bg-surface p-5">
+            <View className="gap-3 rounded-2xl border border-line bg-surface p-5">
               <T className="text-[22px] font-bold">Session</T>
               <T className="text-[13px] text-muted">Signed in on this phone.</T>
               <Btn title="Sign out" onPress={leave} />
             </View>
-            <View className="gap-2.5 rounded-[20px] border border-owe bg-surface p-5">
+            <View className="gap-2.5 rounded-2xl border border-owe bg-surface p-5">
               <T className="text-[22px] font-bold">Delete account</T>
               <T className="text-[13px] leading-5 text-muted">This can't be undone. Your profile and friends go. Your groups pass to another member, and your part in their expenses stays so their balances still add up.</T>
               <Btn variant="danger" title="Delete my account" onPress={() => { setPassword(""); setDeleteError(""); setDeleteOpen(true); }} className="mt-1" />
             </View>
           </Anim>
         ) : (
-          <Anim entering={FadeInDown.delay(80).duration(450)} className="gap-5 rounded-[20px] border border-line bg-surface p-5">
+          <Anim entering={FADE} className="gap-5 rounded-2xl border border-line bg-surface p-5">
             <View className="flex-row items-center gap-4">
-              <View className="h-14 w-14 items-center justify-center rounded-full border border-line-2 bg-surface-2">
+              <View className="h-14 w-14 items-center justify-center rounded-xl border border-line-2 bg-surface-2">
                 <Icon.User color={colors.accent} size={24} />
               </View>
               <View className="flex-1 gap-0.5">

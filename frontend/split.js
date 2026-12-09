@@ -432,7 +432,10 @@ const IS_IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platf
 const IS_PHONE = IS_ANDROID || IS_IOS || matchMedia("(pointer: coarse)").matches;
 // iOS has no "pick a UPI app" chooser like Android, so Pay now opens our own with each app's link.
 // PhonePe, Google Pay and Paytm are confirmed on an iPhone. BHIM's scheme isn't documented anywhere; bhim://pay is a guess.
-const IOS_APPS = [["PhonePe", "phonepe://pay"], ["Google Pay", "gpay://upi/pay"], ["Paytm", "paytmmp://pay"], ["BHIM", "bhim://pay"]];
+// iPhone links per app, from withupi/upi-apps' tested table. BHIM is left out: it answers "This request type is not supported"
+// to any link that pays a personal UPI ID (it only takes merchants), whichever scheme is used.
+// "Any UPI app" lets iOS pick whichever app claims upi:// links (it may be BHIM).
+const IOS_APPS = [["PhonePe", "phonepe://pay"], ["Google Pay", "tez://upi/pay"], ["Paytm", "paytmmp://pay"], ["Any UPI app", "upi://pay"]];
 
 function upiLink(to, paise, scheme = "upi://pay") {
   const params = { pa: to.upi_id, pn: to.name, am: plainAmount(paise), cu: "INR", tn: data.name.slice(0, 50) };
@@ -486,14 +489,20 @@ $("pay-upi").onclick = async () => {
     fetch(qr, { headers: await authHeaders() }).then((r) => r.text())
       .then((svg) => ($("pay-qr").src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`));
   }
-  // Android's upi:// shows the system's app chooser; iOS gets ours (see #pay-now's click below).
+  $("app-list").replaceChildren(...IOS_APPS.map(([name, scheme]) => el("a", {
+    className: "choice", href: upiLink(to, amount, scheme),
+  }, el("span", { className: "grow", textContent: name }), icon("chev"))));
+  // Android's upi:// shows the system's app chooser; iOS has none, so Pay now opens ours (see its click below).
   $("pay-now").href = IS_IOS ? "#" : upiLink(to, amount);
-  $("app-list").replaceChildren(...IOS_APPS.map(([name, scheme]) => el("a", { className: "choice", href: upiLink(to, amount, scheme) }, el("span", { className: "grow", textContent: name }), icon("chev"))));
   $("pay-upi-hint").textContent = IS_PHONE
-    ? "Tap Pay now to open your UPI app, then come back and tap I've paid."
+    ? "Tap Pay now and pick your UPI app, or save the QR and scan it from Photos in any UPI app. Then come back and tap I've paid."
     : "Scan with the UPI app on your phone, then tap I've paid.";
+  $("pay-save-qr").hidden = !IS_PHONE; // a laptop shows the QR to a phone; a phone can't scan its own screen
   $("pay-upi-id").textContent = to.upi_id;
   $("pay-copy").onclick = (ev) => copyText(to.upi_id, ev.currentTarget);
+  const whole = amount % 100 ? plainAmount(amount) : String(amount / 100); // 660, not 660.00, for the app's amount box
+  $("pay-copy-amt").textContent = `Copy ${rupees(amount).replace(/\.00$/, "")}`;
+  $("pay-copy-amt").onclick = (ev) => copyText(whole, ev.currentTarget);
   payStep("UPI");
 };
 
@@ -504,6 +513,35 @@ $("pay-now").onclick = (ev) => {
 };
 // Picking an app leaves for it; close the chooser so I've paid is waiting on return.
 $("app-list").onclick = (ev) => { if (ev.target.closest("a")) setTimeout(() => $("app-sheet").close(), 300); };
+
+// The QR as a picture with who and how much under it: save it, then scan it from Photos in any UPI app (BHIM too).
+$("pay-save-qr").onclick = async (ev) => {
+  const button = ev.currentTarget, to = member(paying.to);
+  button.disabled = true;
+  try {
+    const qr = $("pay-qr");
+    await qr.decode();
+    const css = getComputedStyle(document.documentElement), W = 600, H = 720;
+    const canvas = el("canvas", { width: W, height: H }), ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(qr, 60, 40, 480, 480);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#17150f";
+    ctx.font = `700 34px ${css.getPropertyValue("--display")}`;
+    ctx.fillText(fit(ctx, `Pay ${rupees(paying.amount_paise).replace(/\.00$/, "")} to ${to.name}`, W - 60), W / 2, 590);
+    ctx.fillStyle = "#6b6458";
+    ctx.font = `400 24px ${css.getPropertyValue("--mono")}`;
+    ctx.fillText(fit(ctx, to.upi_id, W - 60), W / 2, 634);
+    ctx.fillText("Scan it from Photos in any UPI app", W / 2, 676);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    await saveFile(blob, "png", "image/png");
+  } catch {
+    $("pay-error").textContent = "Couldn't save the QR. Take a screenshot of it instead.";
+  } finally {
+    button.disabled = false;
+  }
+};
 
 $("pay-back").onclick = () => payStep("choose");
 

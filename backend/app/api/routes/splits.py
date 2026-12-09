@@ -114,6 +114,7 @@ def read(slug: str, user=Depends(maybe_user), con=Depends(db.get_db)):
         "SELECT id, action, expense_id, details, created_at FROM activity WHERE split_id = ? ORDER BY id DESC LIMIT 50", (s["id"],))]
     return {
         "name": s["name"],
+        "created_at": s["created_at"],
         "expires_at": s["expires_at"],
         "deletes_at": s["expires_at"] + GRACE,
         "ended": ended,

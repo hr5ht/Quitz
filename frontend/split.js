@@ -998,13 +998,12 @@ $("download-png").onclick = async (ev) => {
       img.src = `/static/${document.documentElement.classList.contains("dark") ? "logo" : "logo-ink"}.svg`;
     });
     const money = (p) => rupees(p).replace(/\.00$/, ""); // ₹650, not ₹650.00
-    const signed = (p) => (p > 0 ? "+" : p < 0 ? "−" : "") + money(Math.abs(p));
     const expenses = liveExpenses();
     const total = expenses.reduce((a, e) => a + e.amount_paise, 0);
     const payments = data.expenses.filter((e) => !e.deleted && e.kind === "payment").reverse();
     const payee = (e) => Number(Object.keys(e.shares)[0]);
     const code = location.pathname.split("/").pop().slice(0, 8).toUpperCase();
-    const when = new Date().toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+    const created = new Date(data.created_at * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 
     const W = 576, M = 36, X0 = M, X1 = W - M, P = 32, L = X0 + P, R = X1 - P, T = 16, D = 9; // 512 wide paper: 32 teeth of 16px
 
@@ -1061,38 +1060,30 @@ $("download-png").onclick = async (ev) => {
       text("Split it. Settle it. Call it quits.", W / 2, y, C.muted, 12, 400, "center");
 
       rule();
-      font(14);
       row("No.", `#${code}`, C.muted, C.ink);
-      row("Tab", fit(ctx, data.name, R - L - 120), C.muted, C.ink);
-      row("Printed", when, C.muted, C.ink);
+      row("Created", created, C.muted, C.ink);
       row("People", String(data.members.length), C.muted, C.ink);
 
       rule();
-      label("BALANCES");
-      for (const m of data.members) {
-        const b = data.balances[m.id] || 0;
-        row(m.id === identity.me ? `${m.name} (you)` : m.name, b ? signed(b) : "settled", C.ink, b > 0 ? C.pos : b < 0 ? C.neg : C.muted);
-      }
-
-      rule();
-      const w = row("Spent", money(total), C.ink, C.ink, 17, 28);
-      ctx.fillStyle = C.ink; // the total's double underline
-      ctx.fillRect(R - w, y + 6, w, 1.5);
-      ctx.fillRect(R - w, y + 10, w, 1.5);
-      y += 8;
-      row(plural(expenses.length, "expense"), "", C.muted);
-      for (const p of payments) row(`${payMethod(p)}, ${nameOf(p.paid_by)} to ${nameOf(payee(p))}`, money(p.amount_paise), C.muted);
+      row("Spent", money(total), C.ink, C.ink, 17, 28);
 
       rule();
       const left = data.settlement;
-      label(left.length ? `SETTLE UP IN ${plural(left.length, "payment")}`.toUpperCase() : "NOBODY OWES ANYTHING");
+      label(left.length ? "SETTLE UP" : "NOBODY OWES ANYTHING");
       for (const p of left) {
         if (p.from === identity.me || p.to === identity.me) { // your own line, tinted like on the tab
           ctx.save(); ctx.globalAlpha = 0.16; ctx.fillStyle = C.pos;
           ctx.fillRect(L - 10, y + 7, R - L + 20, 23);
           ctx.restore();
         }
-        row(`${nameOf(p.from)} → ${nameOf(p.to)}`, money(p.amount_paise));
+        row(`${nameOf(p.from)} pays ${nameOf(p.to)}`, money(p.amount_paise));
+      }
+
+      // money already handed over, with how it was paid on the right
+      if (payments.length) {
+        rule();
+        label("TRANSFERS");
+        for (const p of payments) row(`${nameOf(p.paid_by)} paid ${nameOf(payee(p))}`, `${money(p.amount_paise)} · ${payMethod(p)}`, C.ink, C.muted);
       }
 
       // the stamp: green when everyone's square, red while money is still owed
@@ -1125,7 +1116,7 @@ $("download-png").onclick = async (ev) => {
       y += 28;
       text("Thank you for splitting with quitz", W / 2, y, C.ink, 13, 400, "center");
       y += 19;
-      text(location.host, W / 2, y, C.muted, 11, 400, "center");
+      text("quitz.tech", W / 2, y, C.muted, 11, 400, "center");
       return y + 34 + D + M;
     };
     const H = draw(el("canvas").getContext("2d"), 0);

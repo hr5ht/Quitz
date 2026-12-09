@@ -255,21 +255,31 @@ async function useProfileUpi(me) {
   } catch { /* not allowed or offline: the tab keeps what it has */ }
 }
 
-$("upi-edit").onclick = () => {
-  const me = member(identity.me);
-  $("my-upi").value = me.upi_id || "";
-  $("upi-for-name").textContent = me.name;
-  $("upi-title").textContent = me.upi_id ? "Change your UPI ID" : "Add your UPI ID";
+// The UPI window, for your own ID or, from Admin, anyone's (an admin can also clear one).
+let upiTarget;
+function openUpi(m) {
+  const mine = m.id === identity.me;
+  upiTarget = m.id;
+  $("my-upi").value = m.upi_id || "";
+  $("my-upi").required = mine;
+  $("upi-for-name").textContent = m.name;
+  $("upi-eyebrow").textContent = mine ? "Get paid" : "Admin";
+  $("upi-title").textContent = !mine ? `${m.name}'s UPI ID` : m.upi_id ? "Change your UPI ID" : "Add your UPI ID";
+  $("upi-help").textContent = mine ? "When someone owes you, Pay opens their UPI app with your ID and the amount filled in."
+    : `When someone owes ${m.name}, Pay opens their UPI app with this ID and the amount filled in. Leave it empty to clear it.`;
   $("upi-error").textContent = "";
   $("upi-sheet").showModal();
   $("my-upi").focus();
-};
+}
+$("upi-edit").onclick = () => openUpi(member(identity.me));
 
 $("upi-form").onsubmit = async (ev) => {
   ev.preventDefault();
   $("upi-error").textContent = "";
   try {
-    await call("PUT", `${base}/members/${identity.me}/upi`, { upi_id: $("my-upi").value.trim() });
+    const upi_id = $("my-upi").value.trim();
+    if (upiTarget === identity.me) await call("PUT", `${base}/members/${identity.me}/upi`, { upi_id });
+    else await adminApi("PUT", `${base}/members/${upiTarget}/upi`, { upi_id: upi_id || null });
     $("upi-sheet").close();
     await load();
     toast("UPI ID saved");
@@ -851,17 +861,7 @@ function renderAdminMembers() {
       }
     };
     const editUpi = el("button", { type: "button", className: "btn tiny", textContent: "UPI" });
-    editUpi.onclick = async () => {
-      const value = prompt(`UPI ID for ${m.name} (leave empty to clear)`, m.upi_id || "");
-      if (value === null) return;
-      $("admin-error").textContent = "";
-      try {
-        await adminApi("PUT", `${base}/members/${m.id}/upi`, { upi_id: value.trim() || null });
-        await load();
-      } catch (err) {
-        $("admin-error").textContent = err.status === 422 ? UPI_HINT : err.message;
-      }
-    };
+    editUpi.onclick = () => openUpi(m);
     if (data.group) {
       const owner = el("button", { type: "button", className: "btn tiny", textContent: "Make owner" });
       owner.onclick = async () => {

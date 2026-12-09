@@ -94,11 +94,11 @@
 <dialog class="sheet full names-sheet" id="upi-sheet" aria-labelledby="upi-title">
   <form id="upi-form" class="sheet-form">
     <div class="sheet-head">
-      <div class="grow"><p class="eyebrow">Get paid</p><h2 id="upi-title">Your UPI ID</h2></div>
+      <div class="grow"><p class="eyebrow" id="upi-eyebrow">Get paid</p><h2 id="upi-title">Your UPI ID</h2></div>
       <button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button>
     </div>
     <div class="sheet-body">
-      <p class="muted small-text">When someone owes you, Pay opens their UPI app with your ID and the amount filled in.</p>
+      <p class="muted small-text" id="upi-help">When someone owes you, Pay opens their UPI app with your ID and the amount filled in.</p>
       <div class="g-wrap"><div class="guest-list">
         <p class="g-meta"><span>Pay to</span><span id="upi-for-name"></span></p>
         <div class="g-row"><span class="no"><svg class="i"><use href="/static/icons.svg#wallet"/></svg></span><input type="text" id="my-upi" maxlength="100" placeholder="name@bank" autocapitalize="off" spellcheck="false" required aria-label="Your UPI ID"></div>

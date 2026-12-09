@@ -65,22 +65,11 @@ function setSize(n) {
   preview();
 }
 
-// The receipt on the right fills in as you go: your name, the headcount as seats, and how people join.
+// The receipt on the right fills in as you go: your name and the headcount.
+$("r-when").textContent = new Date().toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 function preview() {
-  const name = $("my-name").value.trim();
-  $("r-name").textContent = name || "You";
+  $("r-name").textContent = $("my-name").value.trim() || "You";
   $("r-size").textContent = people;
-  $("r-join").textContent = $("protect").checked ? "Name + password" : "Pick a name";
-  const seats = $("r-seats"), shown = Math.min(people, 12);
-  if (seats.dataset.n != people) { // rebuild only when the headcount changes, so typing doesn't replay the pop-in
-    seats.dataset.n = people;
-    seats.replaceChildren(
-      el("span", { className: "seat you" }),
-      ...Array.from({ length: shown - 1 }, () => el("span", { className: "seat" })),
-      ...(people > shown ? [el("span", { className: "seat more", textContent: `+${people - shown}` })] : []),
-    );
-  }
-  seats.firstChild.textContent = name ? initials(name) : "You";
 }
 $("my-name").oninput = preview;
 $("size-down").onclick = () => setSize(people - 1);

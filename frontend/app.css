@@ -254,6 +254,8 @@ dialog.confirm::backdrop { background: rgb(0 0 0 / .65); }
 .rcpt-foot { margin-top: 18px; text-align: center; font-size: 12.5px; color: var(--paper-2); }
 .rcpt-foot span { color: var(--pos-p); }
 .paper hr { border: 0; border-top: 1px dashed var(--rule); margin: 12px 0; }
+/* a printed barcode: decoration, the same bars on every receipt */
+.barcode { width: 200px; height: 40px; margin: 6px auto 0; background: repeating-linear-gradient(90deg, currentColor 0 2px, #0000 0 3px, currentColor 0 4px, #0000 0 7px, currentColor 0 10px, #0000 0 11px, currentColor 0 12px, #0000 0 14px, currentColor 0 15px, #0000 0 18px, currentColor 0 21px, #0000 0 22px, currentColor 0 23px, #0000 0 26px, currentColor 0 28px, #0000 0 29px, currentColor 0 30px, #0000 0 33px); }
 .paper .l { display: flex; justify-content: space-between; gap: 12px; }
 .paper .l span:first-child { color: var(--paper-2); }
 .paper .l.t { font-size: 15px; }
@@ -296,15 +298,15 @@ dialog.confirm::backdrop { background: rgb(0 0 0 / .65); }
 .linkbox { padding: 16px; border-radius: 16px; border: 1px solid var(--line-2); background: var(--surface); font-size: 14px; word-break: break-all; }
 .two > * { flex: 1; }
 .slip { position: relative; }
-.seats { display: flex; flex-wrap: wrap; gap: 6px; }
-.seat { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 1.5px dashed var(--rule); font-size: 10px; color: var(--paper-2); animation: pop .25s var(--ease) both; }
-.seat.you { border: 0; background: var(--paper-ink); color: var(--paper); font-weight: 600; }
-.seat.more { border-style: solid; width: auto; padding: 0 8px; border-radius: 999px; }
-/* beside the seats, where the slip has room, so it never covers a line */
-.stamp { position: absolute; right: 28px; bottom: 77px; padding: 4px 12px; border: 2px solid var(--pos-p); border-radius: 6px; color: var(--pos-p);
-  font: 22px var(--mono); letter-spacing: 4px; transform: rotate(-14deg); opacity: 0; pointer-events: none; }
+.paper .k-l { color: var(--paper-2); }
+.paper .k { color: var(--paper-2); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.paper .c { text-align: center; color: var(--paper-2); font-size: 11.5px; }
+/* faint until the tab opens, then it stamps down */
+.stamp { display: block; width: max-content; margin: 14px auto 2px; padding: 5px 14px; border: 2.5px dashed var(--pos-p); border-radius: 6px; color: var(--pos-p);
+  font: 800 20px/1 var(--display); letter-spacing: .02em; transform: rotate(-9deg); opacity: .3; pointer-events: none; }
+.slip.opened .stamp { border-style: solid; }
 .slip.opened .stamp { animation: stamp .45s var(--ease) both; }
-@keyframes stamp { from { opacity: 0; transform: rotate(-14deg) scale(1.8); } to { opacity: 1; transform: rotate(-14deg) scale(1); } }
+@keyframes stamp { from { opacity: 0; transform: rotate(-9deg) scale(1.8); } to { opacity: 1; transform: rotate(-9deg) scale(1); } }
 
 /* profile */
 .who { display: grid; justify-items: center; gap: 10px; padding: 28px 20px; text-align: center; }

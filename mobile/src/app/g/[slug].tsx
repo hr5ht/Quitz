@@ -253,7 +253,7 @@ export default function TabScreen() {
             <View className="items-center gap-2 rounded-[20px] border border-dashed border-line-2 px-6 py-8">
               <View className="mb-1 h-12 w-12 items-center justify-center rounded-2xl bg-surface-2"><Icon.Receipt color={colors.accent} size={22} /></View>
               <T className="text-[22px] font-bold">No expenses yet</T>
-              <T className="text-center text-sm leading-5 text-muted">Add what you paid for, and EvenUp splits it between everyone on the tab.</T>
+              <T className="text-center text-sm leading-5 text-muted">Add what you paid for, and quitz splits it between everyone on the tab.</T>
             </View>
           ) : (
             <View>

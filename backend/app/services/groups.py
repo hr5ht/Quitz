@@ -37,7 +37,7 @@ def add_to_group(con, sid, u, friend_id=None, email=None):
                 "SELECT 1 FROM members WHERE split_id = ? AND invite_email = ?", (sid, email)).fetchone():
             raise HTTPException(400, f"{email} is already in this group")
         other = con.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-        if not other:  # not on EvenUp yet: the invite email goes with the friend request
+        if not other:  # not on quitz yet: the invite email goes with the friend request
             request_friend(con, u, email)  # your own email, rate limits and the email are handled there
             name = email.split("@")[0][:40]
             mid = con.execute("INSERT INTO members (split_id, name, invite_email) VALUES (?, ?, ?) RETURNING id",
@@ -48,8 +48,8 @@ def add_to_group(con, sid, u, friend_id=None, email=None):
         group = con.execute("SELECT name FROM splits WHERE id = ?", (sid,)).fetchone()["name"]
         mid = add_user_member(con, sid, other)
         if not limited(con, f"invite:{u['id']}:{email}", *INVITE_LIMIT):
-            mail.send_email(email, f"{u['name']} added you to {group} on EvenUp",
-                       f"{u['name']} ({u['email']}) added you to the group {group} on EvenUp.\n\nOpen it: {SITE}/")
+            mail.send_email(email, f"{u['name']} added you to {group} on quitz",
+                       f"{u['name']} ({u['email']}) added you to the group {group} on quitz.\n\nOpen it: {SITE}/")
         return mid, other["name"]
     other = friend_user(con, u, friend_id)
     if con.execute("SELECT id FROM members WHERE split_id = ? AND user_id = ?", (sid, other["id"])).fetchone():

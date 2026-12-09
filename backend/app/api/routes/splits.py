@@ -331,8 +331,8 @@ def delete_split(slug: str, x_admin_token: Optional[str] = Header(None), user=De
             con.commit()
             for r in con.execute("SELECT x.email FROM members m JOIN users x ON x.id = m.user_id WHERE m.split_id = ? AND x.id != ?",
                                  (s["id"], user["id"])).fetchall():
-                mail.send_email(r["email"], f"{s['name']} was deleted on EvenUp",
-                           f"{user['name']} deleted the group {s['name']} on EvenUp. You can still see it until tomorrow: {SITE}/g/{slug}")
+                mail.send_email(r["email"], f"{s['name']} was deleted on quitz",
+                           f"{user['name']} deleted the group {s['name']} on quitz. You can still see it until tomorrow: {SITE}/g/{slug}")
         return {"ok": True}
     con.execute("DELETE FROM splits WHERE id = ?", (s["id"],))
     con.commit()

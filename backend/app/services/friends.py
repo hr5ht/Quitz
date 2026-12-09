@@ -26,8 +26,8 @@ def request_friend(con, u, email):
             (u["id"], email, other and other["id"], now())).fetchone()
     con.commit()
     if new and not limited(con, f"invite:{u['id']}:{email}", *INVITE_LIMIT):
-        mail.send_email(email, f"{u['name']} wants to split bills with you on EvenUp",
-                   f"{u['name']} ({u['email']}) added you as a friend on EvenUp.\n\nSee the request: {SITE}/friends\n\n"
+        mail.send_email(email, f"{u['name']} wants to split bills with you on quitz",
+                   f"{u['name']} ({u['email']}) added you as a friend on quitz.\n\nSee the request: {SITE}/friends\n\n"
                    "If you don't know them, you can ignore this email.")
     return {"ok": True}
 

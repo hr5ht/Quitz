@@ -331,7 +331,7 @@ export function Logo() {
         <Rect x={5} y={7} width={12} height={2} rx={1} fill={colors.bg} />
         <Rect x={5} y={12} width={8} height={2} rx={1} fill={colors.bg} />
       </Svg>
-      <T className="text-[17px] font-semibold">EvenUp</T>
+      <T className="text-[17px] font-semibold">quitz</T>
     </View>
   );
 }

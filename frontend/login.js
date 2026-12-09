@@ -18,7 +18,7 @@ let mode;
 function show(next, note = "") {
   mode = next;
   const m = MODES[mode];
-  document.title = `${m.title} · EvenUp`;
+  document.title = `${m.title} · quitz`;
   $("title").textContent = m.title;
   $("sub").textContent = m.sub || "";
   $("submit").textContent = m.button;

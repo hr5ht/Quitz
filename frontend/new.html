@@ -3,21 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#070708">
-  <meta name="color-scheme" content="dark">
-  <title>Open a tab · EvenUp</title>
+  <meta name="theme-color" content="#f5f0e6">
+  <meta name="color-scheme" content="light dark">
+  <title>Open a tab · quitz</title>
+  <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+  <script src="/static/theme.js"></script>
+  <link rel="preload" href="/static/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/common.js" defer></script>
   <script src="/static/new.js" defer></script>
 </head>
 <body>
 <header class="top">
-  <a href="/" class="logo"><span class="logo-mark"></span>EvenUp</a>
-  <a href="/" class="btn small"><svg class="i sm"><use href="/static/icons.svg#chevleft"/></svg>Home</a>
+  <a href="/" class="logo"><img class="logo-mark logo-light" src="/static/logo.svg" alt="" width="28" height="28"><img class="logo-mark logo-ink" src="/static/logo-ink.svg" alt="" width="28" height="28">quitz</a>
+  <div class="row"><button type="button" class="theme-toggle" aria-label="Dark theme" aria-pressed="false"><svg class="i i-moon" aria-hidden="true"><use href="/static/icons.svg#moon"/></svg><svg class="i i-sun" aria-hidden="true"><use href="/static/icons.svg#sun"/></svg></button><a href="/" class="btn small"><svg class="i sm"><use href="/static/icons.svg#chevleft"/></svg>Home</a></div>
 </header>
 
-<main class="page">
-  <form id="create" class="stack-lg">
+<main class="page duo">
+  <div class="col">
+    <form id="create" class="stack-lg">
     <div class="head">
       <p class="eyebrow">New tab</p>
       <h1>Open a tab for the group</h1>
@@ -60,8 +64,7 @@
     <p class="error" id="error" role="alert"></p>
     <button class="btn ink block" type="submit">Open tab<svg class="i"><use href="/static/icons.svg#arrow"/></svg></button>
   </form>
-
-  <section id="created" class="stack-lg" hidden>
+    <section id="created" class="stack-lg" hidden>
     <span class="done-ic"><svg class="i lg"><use href="/static/icons.svg#check"/></svg></span>
     <div class="head"><p class="eyebrow">Tab opened</p><h1>Send this link to the group</h1></div>
     <div class="linkbox mono" id="share-link"></div>
@@ -72,12 +75,16 @@
     </div>
     <a class="btn ghost block" id="open-tab" href="/">Open the tab<svg class="i"><use href="/static/icons.svg#arrow"/></svg></a>
   </section>
-
-  <div class="stack">
-    <p class="label">Your tab, as it'll print</p>
-    <div class="slip" id="slip">
-      <div class="paper">
-        <div class="rcpt-h">NEW TAB · EVENUP</div>
+    <p class="center muted small-text">Want your tabs on every device? <a class="link-btn" href="/login?mode=signup">Create an account</a></p>
+  </div>
+  <div class="col">
+    <div class="stack">
+    <div class="slip rcpt" id="slip">
+      <div class="rcpt-slot" aria-hidden="true"></div>
+      <div class="rcpt-feed"><div class="paper">
+        <p class="rcpt-brand"><img class="logo-ink" src="/static/logo-ink.svg" alt="" width="22" height="22"><img class="logo-light" src="/static/logo.svg" alt="" width="22" height="22">quitz</p>
+        <p class="rcpt-sub">New tab · as it'll print</p>
+        <hr>
         <div class="l"><span>Opened by</span><span id="r-name">You</span></div>
         <div class="l"><span>People</span><span id="r-size">2</span></div>
         <div class="l"><span>Joining</span><span id="r-join">Pick a name</span></div>
@@ -87,13 +94,11 @@
         <div class="seats" id="r-seats"></div>
         <hr>
         <div class="l t"><span>Spent so far</span><span>₹0.00</span></div>
-        <div class="barcode"></div>
         <div class="stamp">OPEN</div>
-      </div>
+      </div></div>
+    </div>
     </div>
   </div>
-
-  <p class="center muted small-text">Want your tabs on every device? <a class="link-btn" href="/login?mode=signup">Create an account</a></p>
 </main>
 </body>
 </html>

@@ -12,6 +12,6 @@ def send_email(to, subject, text):
     try:
         urlopen(UrlRequest("https://api.resend.com/emails", method="POST",
                            data=json.dumps({"from": sender, "to": to, "subject": subject, "text": text}).encode(),
-                           headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "EvenUp"}), timeout=5)
+                           headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "quitz"}), timeout=5)
     except OSError as e:
         print("Email failed:", type(e).__name__)

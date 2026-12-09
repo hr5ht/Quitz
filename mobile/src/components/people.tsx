@@ -45,7 +45,7 @@ export function PeopleSheet({ open, onClose, friends, taken = [], chosen = [], o
   };
   const rows = [
     ...(typedEmail && !has(typedEmail) ? [row(typedEmail, "Add by email", true)] : []),
-    ...picked.filter((p) => p.email).map((p) => row(p, "Joins if they're on EvenUp, or gets an invite email", true)),
+    ...picked.filter((p) => p.email).map((p) => row(p, "Joins if they're on quitz, or gets an invite email", true)),
     ...free.filter((f) => !s || f.name.toLowerCase().includes(s) || f.email.toLowerCase().includes(s))
       .map((f) => row({ name: f.name, friend_id: f.id }, f.email, false)),
   ];
@@ -133,7 +133,7 @@ export function NewFlow({ step, setStep }: { step: "new" | "group" | null; setSt
           )}
           <Btn small title="Add people" icon={<Icon.UserPlus color={colors.text} size={16} />} onPress={() => setPicking((k) => k + 1)} />
         </View>
-        <T className="text-xs leading-5 text-dim">Friends and anyone on EvenUp join straight away. Anyone else gets an invite email and joins when they sign up. You can add more people later.</T>
+        <T className="text-xs leading-5 text-dim">Friends and anyone on quitz join straight away. Anyone else gets an invite email and joins when they sign up. You can add more people later.</T>
         <Err>{error}</Err>
       </Sheet>
     </>

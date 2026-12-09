@@ -4,9 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
-  <meta name="theme-color" content="#070708">
-  <meta name="color-scheme" content="dark">
-  <title>Sign in · EvenUp</title>
+  <meta name="theme-color" content="#f5f0e6">
+  <meta name="color-scheme" content="light dark">
+  <title>Sign in · quitz</title>
+  <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+  <script src="/static/theme.js"></script>
+  <link rel="preload" href="/static/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/common.js" defer></script>
   <script src="/static/auth.js" defer></script>
@@ -14,17 +17,18 @@
 </head>
 <body>
 <header class="top">
-  <a href="/" class="logo"><span class="logo-mark"></span>EvenUp</a>
-  <a href="/" class="btn small"><svg class="i sm"><use href="/static/icons.svg#chevleft"/></svg>Home</a>
+  <a href="/" class="logo"><img class="logo-mark logo-light" src="/static/logo.svg" alt="" width="28" height="28"><img class="logo-mark logo-ink" src="/static/logo-ink.svg" alt="" width="28" height="28">quitz</a>
+  <div class="row"><button type="button" class="theme-toggle" aria-label="Dark theme" aria-pressed="false"><svg class="i i-moon" aria-hidden="true"><use href="/static/icons.svg#moon"/></svg><svg class="i i-sun" aria-hidden="true"><use href="/static/icons.svg#sun"/></svg></button><a href="/" class="btn small"><svg class="i sm"><use href="/static/icons.svg#chevleft"/></svg>Home</a></div>
 </header>
 
-<main class="page">
-  <div class="head">
+<main class="page duo">
+  <div class="col">
+    <div class="head">
     <p class="eyebrow">Your account</p>
     <h1 id="title">Sign in</h1>
     <p class="muted" id="sub"></p>
   </div>
-  <form id="auth" class="stack-lg">
+    <form id="auth" class="stack-lg">
     <div class="stack" data-field="name">
       <label class="label" for="name">Your name</label>
       <input class="field" type="text" id="name" maxlength="40" autocomplete="name" placeholder="As your friends know you">
@@ -45,7 +49,27 @@
       <button type="button" class="link-btn" id="alt-2"></button>
     </div>
   </form>
-  <p class="center muted small-text">Tabs work without an account. <a class="link-btn" href="/new">Open one now</a></p>
+    <p class="center muted small-text">Tabs work without an account. <a class="link-btn" href="/new">Open one now</a></p>
+  </div>
+  <div class="col">
+    <aside class="side-art" aria-hidden="true">
+    <div class="rcpt">
+    <div class="rcpt-slot"></div>
+    <div class="rcpt-feed"><div class="paper">
+      <p class="rcpt-brand"><img class="logo-ink" src="/static/logo-ink.svg" alt="" width="22" height="22"><img class="logo-light" src="/static/logo.svg" alt="" width="22" height="22">quitz</p>
+      <p class="rcpt-sub">Goa trip · settled</p>
+      <hr>
+      <div class="l"><span>Kabir pays Riya</span><span>₹2,600</span></div>
+      <div class="l"><span>You pay Riya</span><span>₹1,200</span></div>
+      <div class="l"><span>Aman pays Riya</span><span>₹400</span></div>
+      <hr>
+      <div class="l t"><span>Left to settle</span><span>₹0.00</span></div>
+      <div class="sa-stamp">ALL SQUARE</div>
+    </div></div>
+    </div>
+    <p class="sa-cap">Split it. Settle it. <b>Call it quits.</b></p>
+  </aside>
+  </div>
 </main>
 </body>
 </html>

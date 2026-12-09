@@ -4,9 +4,22 @@ const $ = (id) => document.getElementById(id);
 
 // {me: member_id, adminToken: only on the admin's device, token: the member's session in a protected split}
 let identity = loadIdentity(slug);
+
 let data = null;
 let membersKey = "";
 let editing = null; // {id, version, paidBy, description} while editing an expense
+
+// Desktop moves Balances, Activity and your UPI ID into the top bar, and the UPI form drops down from it.
+// Phones keep them under the bill.
+const wide = matchMedia("(min-width: 1024px)");
+const tilesHome = $("tiles").parentNode; // the bill's column; they are its last three children
+function placeTop() {
+  const share = document.querySelector('.top [data-open="share-sheet"]');
+  if (wide.matches) { share.before($("tiles"), $("upi-line")); document.querySelector(".top").append($("upi-form")); }
+  else { tilesHome.append($("tiles"), $("upi-line"), $("upi-form")); }
+  if (data) renderYou();
+}
+placeTop(); wide.addEventListener("change", placeTop);
 
 const member = (id) => data.members.find((m) => m.id === id);
 const nameOf = (id) => (member(id) || {}).name || "?";
@@ -80,7 +93,7 @@ async function load() {
   } catch (err) {
     // Polling keeps a tab that's already showing; only a first load that fails is "gone".
     if (data) return;
-    document.title = "Tab not found · EvenUp";
+    document.title = "Tab not found · quitz";
     $("page").hidden = true;
     $("gone").hidden = false;
     $("gone-group").hidden = $("gone-signin").hidden = signedIn();
@@ -95,7 +108,7 @@ async function load() {
 
 function render() {
   $("title").textContent = data.name;
-  document.title = `${data.name} · EvenUp`;
+  document.title = `${data.name} · quitz`;
   // Nothing of the split shows until you've said who you are.
   $("content").hidden = !known();
   $("fab").hidden = !known();
@@ -212,11 +225,14 @@ function renderYou() {
   $("you-text").replaceChildren(me ? me.name : "Who are you?", isAdmin() ? el("span", { className: "role", textContent: data.group ? " · owner" : " · admin" }) : "");
   $("you-avatar").hidden = !me;
   if (me) $("you-avatar").textContent = initials(me.name);
-  // Saved: one line with Edit. Not saved yet, or editing: the form.
+  // Phones: saved shows one line with Edit; not saved yet, or editing, shows the form.
+  // Desktop: the line stays in the top bar (Add or Edit) and the form drops down only while editing.
   const saved = !!(me && me.upi_id);
-  $("upi-line").hidden = !saved || upiEditing;
-  $("upi-line-id").textContent = saved ? me.upi_id : "";
-  $("upi-form").hidden = !me || (saved && !upiEditing);
+  const top = wide.matches;
+  $("upi-line").hidden = top ? !me : !saved || upiEditing;
+  $("upi-line-id").textContent = saved ? me.upi_id : "Add your UPI ID";
+  $("upi-edit").textContent = saved ? "Edit" : "Add";
+  $("upi-form").hidden = !me || (top ? !upiEditing : saved && !upiEditing);
   $("upi-cancel").hidden = !upiEditing;
   // Signed in, your UPI ID comes from your profile and is changed there, not here.
   const fromProfile = data.group || signedIn();
@@ -246,12 +262,13 @@ async function useProfileUpi(me) {
 
 $("upi-edit").onclick = () => {
   upiEditing = true;
-  $("my-upi").value = member(identity.me).upi_id;
+  $("my-upi").value = member(identity.me).upi_id || "";
   $("upi-error").textContent = "";
   renderYou();
   $("my-upi").focus();
 };
 $("upi-cancel").onclick = () => { upiEditing = false; renderYou(); };
+$("upi-form").onkeydown = (ev) => { if (ev.key === "Escape" && upiEditing) $("upi-cancel").click(); };
 
 $("upi-form").onsubmit = async (ev) => {
   ev.preventDefault();
@@ -531,6 +548,12 @@ function paymentRow(p) {
 }
 
 function renderBalances() {
+  // the same balances as receipt lines on the desktop bill
+  $("bill-bals").replaceChildren(...data.members.map((m) => {
+    const b = data.balances[m.id] || 0;
+    return el("li", { className: "l" }, el("span", { textContent: label(m.id) }),
+      el("span", { className: b > 0 ? "pos" : b < 0 ? "neg" : "", textContent: b ? `${b > 0 ? "+" : "−"}${rupees(Math.abs(b))}` : "settled" }));
+  }));
   $("balances").replaceChildren(...data.members.map((m) => {
     const b = data.balances[m.id] || 0;
     const you = m.id === identity.me;
@@ -562,7 +585,7 @@ function renderExpenses() {
     $("expenses").replaceChildren(el("div", { className: "empty" },
       el("span", { className: "sq-ic" }, icon("receipt")),
       el("h3", { textContent: "No expenses yet" }),
-      el("p", { textContent: "Add what you paid for, and EvenUp splits it between everyone on the tab." }),
+      el("p", { textContent: "Add what you paid for, and quitz splits it between everyone on the tab." }),
       known() && !data.ended ? add : null));
     return;
   }
@@ -1048,7 +1071,7 @@ $("download-png").onclick = async (ev) => {
 
       rule();
       y += 24;
-      text("Split with EvenUp", PAD, y, C.muted, 12);
+      text("Split with quitz", PAD, y, C.muted, 12);
       return y + PAD - 8;
     };
     const H = draw(el("canvas").getContext("2d"), 0);

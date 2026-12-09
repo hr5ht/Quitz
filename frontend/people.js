@@ -35,7 +35,7 @@ function pickPeople({ friends, taken = new Set(), chosen = [], onDone }) {
   function render() {
     const s = q.value.trim().toLowerCase();
     const rows = [...picked].filter(([k]) => k.startsWith("e:")).map(([k, p]) =>
-      row(k, p, "Joins if they're on EvenUp, or gets an invite email", el("span", { className: "avatar" }, icon("mail"))));
+      row(k, p, "Joins if they're on quitz, or gets an invite email", el("span", { className: "avatar" }, icon("mail"))));
     for (const f of free) if (!s || f.name.toLowerCase().includes(s) || f.email.toLowerCase().includes(s))
       rows.push(row(`f:${f.id}`, { name: f.name, friend_id: f.id }, f.email, avatar(f.name)));
     if (EMAIL_RE.test(s) && !picked.has(`e:${s}`) && !free.some((f) => f.email.toLowerCase() === s))

@@ -121,7 +121,7 @@ $("create").onsubmit = async (e) => {
     });
     // No passwords: this device opens the split as you. Protected: you sign in with your password like everyone.
     if (!protect) saveIdentity(slug, { me: admin_id, adminToken: admin_token });
-    const share = `${location.origin}/g/${slug}`;
+    const share = `${ORIGIN}/g/${slug}`;
     $("share-link").textContent = share;
     $("created-note").textContent = protect
       ? "Everyone opens the same link, picks their name and creates a password. Yours asks for the one you just set."

@@ -1,6 +1,26 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "fastapi",
-  "regions": ["sin1"],
-  "crons": [{ "path": "/cron/cleanup", "schedule": "0 3 * * *" }]
+  "regions": [
+    "sin1"
+  ],
+  "crons": [
+    {
+      "path": "/cron/cleanup",
+      "schedule": "0 3 * * *"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "evenup.harshitgarg.co.in"
+        }
+      ],
+      "destination": "https://quitz.tech/:path*",
+      "permanent": true
+    }
+  ]
 }

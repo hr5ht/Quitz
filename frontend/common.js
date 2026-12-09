@@ -7,6 +7,9 @@ function el(tag, props, ...children) {
   return node;
 }
 
+// Share links read quitz.tech, not www.quitz.tech (quitz.tech forwards to www, so they still open).
+const ORIGIN = location.origin.replace("://www.", "://");
+
 function rupees(paise) {
   const sign = paise < 0 ? "-" : "";
   const p = Math.abs(paise);

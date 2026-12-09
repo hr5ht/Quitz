@@ -973,7 +973,7 @@ $("delete-split").onclick = async () => {
 
 // ---------- share ----------
 
-$("copy-link").onclick = (ev) => copyText(location.origin + location.pathname, ev.currentTarget);
+$("copy-link").onclick = (ev) => copyText(ORIGIN + location.pathname, ev.currentTarget);
 
 // Shorten text with … until it fits in maxWidth.
 function fit(ctx, text, maxWidth) {

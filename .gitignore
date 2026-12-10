@@ -13,3 +13,5 @@ backend/frontend/
 PRODUCT.md
 DESIGN.md
 .impeccable/
+.infisical.yaml
+.infisical.json

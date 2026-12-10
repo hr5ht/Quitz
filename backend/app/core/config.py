@@ -10,6 +10,8 @@ from cryptography.fernet import Fernet
 # so people can download the summary, then deleted.
 TTL = 48 * 3600
 GRACE = 24 * 3600
+DEMO = "Quick Tab (demo)"
+DEMO_TTL = 8 * 3600  # demos are gone from the database after 8 hours
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 # Vercel only bundles backend/, so its build step copies ../frontend into backend/frontend.
 STATIC = next((p for p in (BACKEND_DIR / "frontend", BACKEND_DIR.parent / "frontend") if p.is_dir()), BACKEND_DIR.parent / "frontend")

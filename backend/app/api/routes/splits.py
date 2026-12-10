@@ -8,13 +8,13 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import Response
 
 from ... import db
-from ...core.config import GRACE, LOGIN_LIMIT, MAX_MEMBERS, SITE
+from ...core.config import DEMO, GRACE, LOGIN_LIMIT, MAX_MEMBERS, SITE
 from ...core.rate_limit import rate_limited
 from ...core.security import admin_token, check_password, dec, enc, hash_password
 from ...schemas import ClaimIn, EnterIn, ExpenseIn, JoinIn, LoginIn, MemberIn, SplitIn, UpiIn
 from ...services import money
 from ...services import email as mail
-from ...services.splits import (compute_shares, count, create_split, get_expense, group_member, load_split, log, member_auth,
+from ...services.splits import (compute_shares, count, create_split, get_expense, sweep_demos, group_member, load_split, log, member_auth,
                                 member_ids, require_admin, require_member, set_deleted, snapshot, unique_name, upi_link, write_shares)
 from ...utils import now
 from ..deps import current_user, maybe_user
@@ -64,7 +64,8 @@ def demo(con=Depends(db.get_db)):
     body = SplitIn(members=[
         MemberIn(name="Guest", upi_id="guest@quitz"), MemberIn(name="Riya", upi_id="riya@quitz"),
         MemberIn(name="Kabir", upi_id="kabir@quitz"), MemberIn(name="Aman", upi_id="aman@quitz")])
-    slug, token, sid, _ = create_split(con, body, "Quick Tab (demo)")
+    sweep_demos(con)
+    slug, token, sid, _ = create_split(con, body, DEMO)
     count(con, "demos")
     con.commit()
     everyone = me, riya, kabir, aman = member_ids(con, sid)

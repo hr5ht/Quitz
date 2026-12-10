@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 
 from ... import db
 from ...core.config import GRACE, INVITE_LIMIT
+from ...services.splits import sweep_demos
 from ...utils import now
 
 router = APIRouter()
@@ -19,7 +20,7 @@ def cleanup(x_cron_secret: Optional[str] = Header(None), authorization: Optional
     given = x_cron_secret or (authorization or "").removeprefix("Bearer ")
     if not secret or not given or not hmac.compare_digest(secret, given):
         raise HTTPException(403)
-    n = con.execute("DELETE FROM splits WHERE expires_at < ?", (now() - GRACE,)).rowcount
+    n = con.execute("DELETE FROM splits WHERE expires_at < ?", (now() - GRACE,)).rowcount + sweep_demos(con)
     con.execute("DELETE FROM rate_limits WHERE window_start < ?", (now() - INVITE_LIMIT[1],))
     con.commit()
     return {"deleted": n}

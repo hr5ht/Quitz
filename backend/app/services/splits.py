@@ -5,7 +5,7 @@ from urllib.parse import quote, urlencode
 
 from fastapi import HTTPException
 
-from ..core.config import GRACE, TTL
+from ..core.config import DEMO, DEMO_TTL, GRACE, TTL
 from ..core.security import admin_token, enc, hash_password
 from ..utils import now
 from . import money
@@ -17,9 +17,19 @@ def group_member(con, s, user):
     return m["id"] if m else None
 
 
+def is_old_demo(s):
+    return s["name"] == DEMO and not s["owner_user_id"] and s["created_at"] + DEMO_TTL < now()
+
+
+def sweep_demos(con):
+    """Deletes demos older than DEMO_TTL. Run on each new demo and by the daily cleanup."""
+    return con.execute("DELETE FROM splits WHERE name = ? AND owner_user_id IS NULL AND created_at < ?",
+                       (DEMO, now() - DEMO_TTL)).rowcount
+
+
 def load_split(con, slug, ended_ok=False, user=None):
     s = con.execute("SELECT * FROM splits WHERE slug = ?", (slug,)).fetchone()
-    if not s or s["expires_at"] + GRACE < now():
+    if not s or s["expires_at"] + GRACE < now() or is_old_demo(s):
         raise HTTPException(404, "Tab not found or expired")
     # Groups are private. Only a route that passes the signed-in user can reach one, and only as a member,
     # so a route that forgets about groups refuses them instead of leaking one.

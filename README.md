@@ -142,31 +142,65 @@ cd backend && uv run pytest -q -s
 ├── backend/
 │   ├── app/
 │   │   ├── main.py              the app: middleware (security headers, rate limits), routers, /static
-│   │   ├── core/                config and limits, security (scrypt, HMAC tokens, Fernet), rate limiting
 │   │   ├── db.py                Postgres or SQLite, the schema, get_db()
 │   │   ├── schemas.py           Pydantic request models
+│   │   ├── utils.py             now()
+│   │   ├── core/
+│   │   │   ├── config.py        settings, limits, TTLs, env vars (Neon Auth, keys)
+│   │   │   ├── security.py      scrypt, HMAC tokens, Fernet (enc, dec)
+│   │   │   └── rate_limit.py    in-memory and database rate limits, client_ip
 │   │   ├── services/            business logic
 │   │   │   ├── money.py         split_equal, balances, settle
-│   │   │   ├── splits.py        loading tabs, permissions, shares, the activity log
+│   │   │   ├── splits.py        loading tabs, permissions, shares, the activity log, the demo sweep
 │   │   │   ├── groups.py        group membership and invites
 │   │   │   ├── friends.py       friend requests
 │   │   │   ├── neon.py          Neon Auth proxy helpers
 │   │   │   └── email.py         Resend
 │   │   └── api/
 │   │       ├── deps.py          current_user, maybe_user
-│   │       └── routes/          pages, auth, me, friends, groups, splits, cron
-│   ├── tests/               test_money.py: the settlement and paise guarantees
+│   │       └── routes/
+│   │           ├── pages.py     the website's HTML pages
+│   │           ├── auth.py      /auth/*: the Neon Auth proxy
+│   │           ├── me.py        /api/me: profile, activity, delete account
+│   │           ├── friends.py   /api/friends
+│   │           ├── groups.py    /api/groups, /api/tabs
+│   │           ├── splits.py    tabs, expenses, settling, the demo
+│   │           └── cron.py      /cron/cleanup
+│   ├── tests/
+│   │   ├── test_money.py        the settlement and paise guarantees
+│   │   └── test_demo_ttl.py     demos vanish after DEMO_TTL, ordinary tabs stay
 │   ├── Dockerfile               uv, locked deps
 │   ├── pyproject.toml
 │   ├── uv.lock
-│   └── vercel.json
+│   ├── .python-version
+│   ├── vercel.json
+│   └── .vercelignore
 ├── frontend/                    the website (AI-generated, plain HTML, CSS and JS), served by the backend
-│                                (copied into backend/ during the Vercel build)
+│   │                            (copied into backend/ during the Vercel build)
+│   ├── *.html, *.js             the pages and their scripts: index + home.js (landing), new, split,
+│   │                            login, profile, friends, activity
+│   ├── common.js                shared helpers (money is integer paise)
+│   ├── auth.js                  sign-in through the /auth proxy
+│   ├── shell.js                 the bottom bar and sheets
+│   ├── people.js                the "Add people" popup
+│   ├── theme.js                 light or dark, before the page paints
+│   ├── *.css                    app.css, landing.css, tab.css
+│   ├── *.svg                    logos and icons
+│   └── fonts/
 ├── mobile/                      the Expo app (AI-generated)
+│   ├── src/
+│   │   ├── app/                 screens (Expo Router): (tabs)/ home and profile, g/[slug] a tab,
+│   │   │                        new, login, friends, activity
+│   │   ├── components/          ui, sheets, people, who
+│   │   └── lib/                 api, auth, theme
+│   ├── assets/                  icon, splash, fonts
+│   ├── app.json, eas.json       Expo and EAS build config
+│   └── package.json
 ├── docs/screenshots/            the pictures in this README
 ├── .github/workflows/tests.yml  runs the tests with uv on every push and pull request
 ├── compose.yaml                 db and api: the one-command setup
-└── .dockerignore
+├── .dockerignore
+└── .gitignore
 ```
 
 Requests flow one way: `api/routes/` call `services/`, which use `db` and `core/`. `core/` imports none of the layers above it.

@@ -8,3 +8,8 @@ newplan.md
 .env*
 old-website/
 backend/frontend/
+.DS_Store
+.pytest_cache/
+PRODUCT.md
+DESIGN.md
+.impeccable/

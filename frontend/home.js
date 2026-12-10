@@ -167,3 +167,12 @@ document.getElementById("demo-btn")?.addEventListener("click", async (ev) => {
     b.disabled = false; label.textContent = err.status === 429 ? "Busy, try in a minute" : "Try again";
   }
 });
+
+// In-page links (How it works, Questions...) scroll to their section without putting #… in the address bar.
+// Smooth scrolling and the header offset come from the CSS (scroll-behavior, scroll-padding-top).
+document.querySelectorAll('a[href^="#"]').forEach((a) => a.addEventListener("click", (e) => {
+  const target = document.querySelector(a.getAttribute("href"));
+  if (!target) return;
+  e.preventDefault();
+  target.scrollIntoView();
+}));

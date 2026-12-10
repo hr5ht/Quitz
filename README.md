@@ -10,9 +10,9 @@ Live: https://quitz.tech · Android app: [download the APK](https://github.com/h
 
 ![The quitz landing page: Split it. Settle it. Call it quits., next to a sample receipt](docs/screenshots/web-landing.png)
 
-| Website on a phone | App: your tabs | App: a tab | App: new tab | App: summary image |
-|---|---|---|---|---|
-| <img src="docs/screenshots/web-tab.png" width="180" alt="A tab on the website, on a phone"> | <img src="docs/screenshots/app-home.png" width="180" alt="The app's home screen with a saved tab"> | <img src="docs/screenshots/app-tab.png" width="180" alt="A tab in the app: what you get back and who pays you"> | <img src="docs/screenshots/app-new.png" width="180" alt="Opening a new tab in the app"> | <img src="docs/screenshots/app-summary.png" width="180" alt="The summary image, a receipt of who pays whom"> |
+| App: your tabs | App: a tab | App: new tab | App: summary image |
+|---|---|---|---|
+| <img src="docs/screenshots/app-home.png" width="180" alt="The app's home screen with a saved tab"> | <img src="docs/screenshots/app-tab.png" width="180" alt="A tab in the app: what you get back and who pays you"> | <img src="docs/screenshots/app-new.png" width="180" alt="Opening a new tab in the app"> | <img src="docs/screenshots/app-summary.png" width="180" alt="The summary image, a receipt of who pays whom"> |
 
 > **Disclaimer:** the website in `frontend/` and the Expo app in `mobile/` are AI-generated and exist only to show the backend working. The project is the backend in `backend/`: the API, the database design and the money math.
 

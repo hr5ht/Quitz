@@ -499,10 +499,8 @@ $("pay-upi").onclick = async () => {
     : "Scan with the UPI app on your phone, then tap I've paid.";
   $("pay-save-qr").hidden = !IS_PHONE; // a laptop shows the QR to a phone; a phone can't scan its own screen
   $("pay-upi-id").textContent = to.upi_id;
+  $("pay-demo-upi").hidden = !data.name.endsWith("(demo)");
   $("pay-copy").onclick = (ev) => copyText(to.upi_id, ev.currentTarget);
-  const whole = amount % 100 ? plainAmount(amount) : String(amount / 100); // 660, not 660.00, for the app's amount box
-  $("pay-copy-amt").textContent = `Copy ${rupees(amount).replace(/\.00$/, "")}`;
-  $("pay-copy-amt").onclick = (ev) => copyText(whole, ev.currentTarget);
   payStep("UPI");
 };
 

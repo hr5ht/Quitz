@@ -193,7 +193,7 @@ export default function TabScreen() {
           {data.name.endsWith("(demo)") && (
             // the site's demo note: a dashed green box, full width
             <View className="rounded-xl border border-dashed p-3.5" style={{ borderColor: "rgba(76,178,130,0.5)" }}>
-              <T className="text-sm leading-5 text-muted"><T className="text-sm font-semibold text-accent">Demo tab.</T> Sample data: add, edit or delete expenses, settle up, share it. It stays open 48 hours, turns read-only for a day, and is deleted after 72 hours. The UPI IDs are made up, so Pay never moves real money.</T>
+              <T className="text-sm leading-5 text-muted"><T className="text-sm font-semibold text-accent">Demo tab.</T> Sample data: add, edit or delete expenses, settle up, share it. It stays open 48 hours, turns read-only for a day, and is deleted after 72 hours.</T>
             </View>
           )}
         </Anim>

@@ -273,6 +273,7 @@ export function PaySheet({ c, p: next, onClose }: { c: Ctx; p: Payment | null; o
           <T className="text-sm text-muted">Marking it paid updates balances for everyone.</T>
         </> : <>
           <UpiQr path={`/api/splits/${c.slug}/qr?to=${to.id}&amount=${p.amount_paise}`} />
+          {c.data.name.endsWith("(demo)") && <Err>This is a demo, so this UPI ID is made up. Your UPI app may say it's invalid.</Err>}
           <T className="text-center text-sm leading-5 text-muted">Scan from any UPI app, or pay on this phone. The amount is filled in. Then come back and tap I've paid.</T>
           {Platform.OS === "ios" ? (
             <Rows>

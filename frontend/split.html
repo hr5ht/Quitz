@@ -39,7 +39,7 @@
   <div class="head">
     <h1 id="title">Loading…</h1>
     <p class="meta" id="meta" hidden><span class="dot" id="state-dot"></span><span id="expiry"></span></p>
-    <p class="demo-note" id="demo-note" hidden><b>Demo tab.</b> Sample data: add, edit or delete expenses, settle up, share it. It stays open 48 hours, turns read-only for a day, and is deleted after 72 hours. The UPI IDs are made up, so Pay never moves real money.</p>
+    <p class="demo-note" id="demo-note" hidden><b>Demo tab.</b> Sample data: add, edit or delete expenses, settle up, share it. It stays open 48 hours, turns read-only for a day, and is deleted after 72 hours.</p>
   </div>
   <p class="error" id="load-error"></p>
 
@@ -244,8 +244,9 @@
     </div>
     <div id="pay-upi-step" class="stack center" hidden>
       <img id="pay-qr" class="qr" alt="UPI QR code" width="216" height="216">
+      <p class="error" id="pay-demo-upi" hidden>This is a demo, so this UPI ID is made up. Your UPI app may say it's invalid.</p>
       <p class="muted small-text" id="pay-upi-hint"></p>
-      <div class="row two"><button type="button" id="pay-save-qr" class="btn small">Save QR</button><button type="button" id="pay-copy-amt" class="btn small">Copy amount</button></div>
+      <button type="button" id="pay-save-qr" class="btn small">Save QR</button>
       <div class="stack"><span class="label">Or pay by hand to this UPI ID</span>
         <div class="row"><span class="linkbox mono grow" id="pay-upi-id"></span><button type="button" id="pay-copy" class="btn small">Copy</button></div></div>
     </div>

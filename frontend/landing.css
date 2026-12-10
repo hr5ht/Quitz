@@ -259,6 +259,8 @@ body:not(.landing) .lp-foot { display: none; }
 .lp-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 28px 0 40px; border-top: 1px solid var(--line);
   color: var(--ink-3); font-size: 14px; }
 .lp-foot .logo { font-family: var(--display); font-weight: 800; font-size: 18px; letter-spacing: -0.04em; color: var(--ink); }
+.foot-app { font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
+.foot-app:hover { text-decoration-color: var(--green); }
 .lp-foot .logo-mark { width: 20px; height: 20px; }
 .lp-foot nav { display: flex; gap: 20px; }
 .lp-foot nav a { color: var(--ink-2); min-height: 44px; display: inline-flex; align-items: center; }
@@ -287,7 +289,14 @@ body.landing .top-actions > * { white-space: nowrap; }
   .wrap, body.landing .top, body.landing .page { width: calc(100% - 40px); }
   .lp-hero h1 span { display: block; }
   .lede { font-size: 17px; margin-top: 22px; }
-  .lp-hero .btn-primary { flex: 1 1 100%; }
+  /* Open a tab and the app download share a row, half each; "See how it works" goes underneath */
+  .lp-hero .btn-primary, .lp-hero .btn-quiet { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+  .lp-hero .btn-primary { padding-left: 18px; }
+  .lp-hero .btn-primary .i { margin-left: 10px; padding: 17px 14px; }
+  .lp-hero .btn-primary::before, .lp-hero .btn-primary::after { right: 40px; }
+  .lp-hero .btn-quiet { padding: 0 14px; gap: 8px; }
+  .lp-hero .text-link { flex: 1 1 100%; justify-content: center; }
+  .wide-only { display: none; }
   .lp-hero .lp-cta { justify-content: center; gap: 8px; }
   .hero-copy { padding-top: 0; }
   .lp-section { padding: 72px 0; }

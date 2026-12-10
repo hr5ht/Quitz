@@ -4,7 +4,15 @@ A bill-splitting app for India: open a tab, share one link, add what everyone pa
 
 Python · FastAPI · PostgreSQL · uv · Docker · Expo (React Native)
 
-Live: https://quitz.tech
+Live: https://quitz.tech · Android app: [download the APK](https://github.com/hr5ht/Quitz/releases/tag/v1.0)
+
+## Screenshots
+
+![The quitz landing page: Split it. Settle it. Call it quits., next to a sample receipt](docs/screenshots/web-landing.png)
+
+| Website on a phone | App: your tabs | App: a tab | App: new tab | App: summary image |
+|---|---|---|---|---|
+| <img src="docs/screenshots/web-tab.png" width="180" alt="A tab on the website, on a phone"> | <img src="docs/screenshots/app-home.png" width="180" alt="The app's home screen with a saved tab"> | <img src="docs/screenshots/app-tab.png" width="180" alt="A tab in the app: what you get back and who pays you"> | <img src="docs/screenshots/app-new.png" width="180" alt="Opening a new tab in the app"> | <img src="docs/screenshots/app-summary.png" width="180" alt="The summary image, a receipt of who pays whom"> |
 
 > **Disclaimer:** the website in `frontend/` and the Expo app in `mobile/` are AI-generated and exist only to show the backend working. The project is the backend in `backend/`: the API, the database design and the money math.
 
@@ -89,6 +97,16 @@ EXPO_PUBLIC_API_URL=http://<your-computer's-LAN-IP>:8000 npx expo start
 
 A phone can't reach `localhost` on your computer, so use its LAN address.
 
+To build the Android APK yourself (needs JDK 17 and the Android SDK; the build talks to quitz.tech):
+
+```bash
+cd mobile
+npx expo prebuild -p android
+cd android && ./gradlew assembleRelease    # app/build/outputs/apk/release/app-release.apk
+```
+
+Ready-made APKs are on the [Releases](https://github.com/hr5ht/Quitz/releases) page.
+
 ### Configuration
 
 All optional for local use. The app warns and uses insecure dev keys when the secrets are missing.
@@ -145,6 +163,7 @@ cd backend && uv run pytest -q -s
 ├── frontend/                    the website (AI-generated, plain HTML, CSS and JS), served by the backend
 │                                (copied into backend/ during the Vercel build)
 ├── mobile/                      the Expo app (AI-generated)
+├── docs/screenshots/            the pictures in this README
 ├── .github/workflows/tests.yml  runs the tests with uv on every push and pull request
 ├── compose.yaml                 db and api: the one-command setup
 └── .dockerignore

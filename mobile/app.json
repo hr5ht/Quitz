@@ -7,7 +7,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#0b0b0a",
+    "backgroundColor": "#12110e",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.quicktab.mobile",
@@ -18,7 +18,7 @@
     "android": {
       "package": "app.quicktab.mobile",
       "adaptiveIcon": {
-        "backgroundColor": "#0b0b0a",
+        "backgroundColor": "#12110e",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -56,7 +56,7 @@
         {
           "image": "./assets/splash-icon.png",
           "imageWidth": 200,
-          "backgroundColor": "#0b0b0a"
+          "backgroundColor": "#12110e"
         }
       ],
       "expo-font",

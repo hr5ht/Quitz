@@ -431,10 +431,9 @@ const IS_IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platf
 // Phones and tablets, even in "desktop site" mode (which hides Android/iPhone from the user agent): a touch screen.
 const IS_PHONE = IS_ANDROID || IS_IOS || matchMedia("(pointer: coarse)").matches;
 // iOS has no "pick a UPI app" chooser like Android, so Pay now opens our own with each app's link.
-// iPhone links per app, from withupi/upi-apps' tested table. BHIM 4.0.30 opens but answers "This request type is not supported"
-// to any link that pays a personal UPI ID, whichever scheme is used, so picking it also copies the ID to paste there.
-const IOS_APPS = [["PhonePe", "phonepe://pay"], ["Google Pay", "tez://upi/pay"], ["Paytm", "paytmmp://pay"], ["BHIM", "bhim://upi/pay"]];
-const BHIM_NOTE = "Copies the UPI ID. If BHIM refuses the link, paste it there";
+// iPhone links per app, from withupi/upi-apps' tested table. BHIM is left out: 4.0.30 answers "This request type
+// is not supported" to any link that pays a personal UPI ID, whichever scheme is used.
+const IOS_APPS = [["PhonePe", "phonepe://pay"], ["Google Pay", "tez://upi/pay"], ["Paytm", "paytmmp://pay"]];
 
 function upiLink(to, paise, scheme = "upi://pay") {
   const params = { pa: to.upi_id, pn: to.name, am: plainAmount(paise), cu: "INR", tn: data.name.slice(0, 50) };
@@ -490,8 +489,7 @@ $("pay-upi").onclick = async () => {
   }
   $("app-list").replaceChildren(...IOS_APPS.map(([name, scheme]) => el("a", {
     className: "choice", href: upiLink(to, amount, scheme),
-    onclick: name === "BHIM" ? () => navigator.clipboard?.writeText(to.upi_id).catch(() => {}) : null,
-  }, el("span", { className: "grow" }, name, name === "BHIM" ? el("span", { textContent: BHIM_NOTE }) : null), icon("chev"))));
+  }, el("span", { className: "grow", textContent: name }), icon("chev"))));
   // Android's upi:// shows the system's app chooser; iOS has none, so Pay now opens ours (see its click below).
   $("pay-now").href = IS_IOS ? "#" : upiLink(to, amount);
   $("pay-upi-hint").textContent = IS_PHONE

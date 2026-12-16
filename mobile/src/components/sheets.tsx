@@ -197,7 +197,8 @@ export function ExpenseDetail({ c, e: next, onClose, onEdit }: { c: Ctx; e: Expe
 // ---------- settle up one payment: cash or UPI, then record it ----------
 
 // iOS has no "pick a UPI app" chooser like Android, so it gets our own list. Same apps and schemes as the website.
-const IOS_APPS: [string, string][] = [["PhonePe", "phonepe://pay"], ["Google Pay", "gpay://upi/pay"], ["Paytm", "paytmmp://pay"], ["BHIM", "bhim://pay"]];
+// BHIM 4.0.30 opens but refuses links that pay a personal UPI ID, so picking it also copies the ID to paste there.
+const IOS_APPS: [string, string][] = [["PhonePe", "phonepe://pay"], ["Google Pay", "tez://upi/pay"], ["Paytm", "paytmmp://pay"], ["BHIM", "bhim://upi/pay"]];
 
 // Same format as upi_link() in main.py: %20 not +, and @ left as is, for picky UPI apps.
 function upiLink(to: Member, paise: number, tabName: string, scheme = "upi://pay") {
@@ -278,8 +279,11 @@ export function PaySheet({ c, p: next, onClose }: { c: Ctx; p: Payment | null; o
           {Platform.OS === "ios" ? (
             <Rows>
               {IOS_APPS.map(([name, scheme]) => (
-                <MenuRow key={name} icon={Icon.Phone} title={name} sub={`Pay ${rupees(p.amount_paise)} to ${to.upi_id}`}
-                  onPress={() => openApp(upiLink(to, p.amount_paise, c.data.name, scheme))} />
+                <MenuRow key={name} icon={Icon.Phone} title={name} sub={name === "BHIM" ? "Copies the UPI ID. If BHIM refuses the link, paste it there" : `Pay ${rupees(p.amount_paise)} to ${to.upi_id}`}
+                  onPress={async () => {
+                    if (name === "BHIM") await Clipboard.setStringAsync(to.upi_id!).catch(() => {});
+                    openApp(upiLink(to, p.amount_paise, c.data.name, scheme));
+                  }} />
               ))}
             </Rows>
           ) : (

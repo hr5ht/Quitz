@@ -21,5 +21,10 @@ services:
         required: false
     depends_on:
       db: {condition: service_healthy}
+    develop:  # docker compose up --watch: edits reach the running app without a rebuild
+      watch:
+        - {action: sync, path: ./frontend, target: /srv/frontend}  # served from disk, so a reload shows them
+        - {action: sync+restart, path: ./backend/app, target: /srv/backend/app}
+        - {action: rebuild, path: ./backend/uv.lock}
 volumes:
   pgdata:

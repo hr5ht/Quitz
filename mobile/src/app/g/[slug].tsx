@@ -1,20 +1,22 @@
 // One tab, opened from My tabs or straight from a link (quicktab://g/<slug> or https://quitz.tech/g/<slug>).
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Keyboard, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { AppState, Keyboard, Platform, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurTargetView } from "expo-blur";
 import {
   ActivitySheet, AdminSheet, BalancesSheet, ExpenseDetail, ExpenseForm, liveExpenses, PaySheet, payee, payMethod,
   shareCsv, ShareSheet, SummarySheet, type Ctx, type Editing,
 } from "@/components/sheets";
-import { FADE, GlassBar, usePrintRefresh, Dashes, Anim, Avatar, Tap, Btn, Err, Field, Icon, initials, Label, MenuRow, Receipt, Rows, T, Tag, Toast, useCountUp, type ToastMsg } from "@/components/ui";
+import { FADE, GlassBar, usePrintRefresh, Anim, Avatar, Tap, Btn, Dashes, Err, Field, Icon, initials, MenuRow, Receipt, ReceiptLabel, ReceiptRow, Rows, Sheet, T, Tag, Toast, type ToastMsg } from "@/components/ui";
+import { Bill, Budget, CodeCard, SettleSheet } from "@/components/cards";
 import { Who } from "@/components/who";
 import { accountHeaders, claimTab, isSignedIn } from "@/lib/auth";
-import { api, ApiError, forgetTab, lifeOf, loadIdentity, plural, rupees, saveIdentity, UPI_HINT, type Expense, type Identity, type Payment, type Tab } from "@/lib/api";
+import { api, ApiError, catName, forgetTab, leftText, lifeOf, loadIdentity, plural, rupees, saveIdentity, tripDates, UPI_HINT, type Expense, type Identity, type Payment, type Tab } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
 
-type SheetName = "balances" | "share" | "activity" | "admin" | "form" | "summary" | null;
+type SheetName = "balances" | "share" | "activity" | "admin" | "form" | "summary" | "settle" | null;
 
 export default function TabScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
@@ -163,6 +165,9 @@ export default function TabScreen() {
   };
   const when = (t: number) => new Date(t * 1000).toLocaleString("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" });
   const { hours } = lifeOf(data);
+  const trip = data.trip ? `${tripDates(data.trip.starts_on, data.trip.ends_on)} · ` : "";
+  const people = data.members.length === 1 ? "1 person" : `${data.members.length} people`;
+  const closeSheet = () => setSheet(null);
   const startEdit = (e: Expense) => {
     setEditing({ id: e.id, version: e.version, paidBy: e.paid_by, description: e.description, expense: e });
     setFormKey((k) => k + 1);
@@ -186,8 +191,8 @@ export default function TabScreen() {
           <T className="text-[44px] font-bold leading-[46px]" style={{ letterSpacing: -1.6 }}>{data.name}</T>
           <View className="flex-row items-center gap-2">
             <View className={`h-1.5 w-1.5 rounded-full ${data.ended ? "bg-dim" : "bg-owed"}`} />
-            <T className="flex-1 text-sm text-muted" numberOfLines={1}>
-              {data.group ? `Group · ${(data.members.length === 1 ? "1 person" : `${data.members.length} people`)}` : data.ended ? `Closed · ${(data.members.length === 1 ? "1 person" : `${data.members.length} people`)}` : `Open until ${when(data.expires_at)} · ${hours}h left · ${(data.members.length === 1 ? "1 person" : `${data.members.length} people`)}`}
+            <T className="flex-1 text-sm text-muted" numberOfLines={2}>
+              {data.group ? `Group · ${people}` : data.ended ? `${trip}Closed · ${people}` : `${trip}Open until ${when(data.expires_at)} · ${leftText(hours)} · ${people}`}
             </T>
           </View>
           {data.name.endsWith("(demo)") && (
@@ -209,15 +214,18 @@ export default function TabScreen() {
           </View>
         )}
 
-        <Anim entering={FADE}><Bill c={c} onSettle={setPaying} /></Anim>
+        <Anim entering={FADE}><Bill c={c} onSettleUp={() => setSheet("settle")} /></Anim>
 
         <Rows>
           <MenuRow icon={Icon.Chart} title="Balances" sub="Who owes whom" onPress={() => setSheet("balances")} />
           <MenuRow icon={Icon.History} title="Activity" sub={`Every change in this ${data.group ? "group" : "tab"}${data.activity.length ? ` · ${data.activity.length}` : ""}`} onPress={() => setSheet("activity")} />
         </Rows>
 
+        {/* a trip's budget: yours alone, just above your UPI ID as on the website */}
+        {data.trip && <Budget key={`budget-${me.id}`} c={c} />}
+
         {/* keyed by person: another person's form starts empty */}
-        {!data.ended && <UpiBox key={me.id} c={c} />}
+        {!data.ended && <UpiBox key={`upi-${me.id}`} c={c} />}
 
         <Anim entering={FADE} className="mt-2 gap-3">
           <View className="flex-row items-baseline gap-2.5">
@@ -254,7 +262,7 @@ export default function TabScreen() {
                       <View className="flex-1 gap-0.5">
                         <T className="text-[15px] font-medium" numberOfLines={1}>{payment ? `${label(e.paid_by)} paid ${label(to)}` : e.description}</T>
                         <T className="text-[13px] text-muted" numberOfLines={1}>
-                          {payment ? `Settled up · ${payMethod(e)}` : `${label(e.paid_by)} paid${ways > 1 ? ` · split ${ways} ways` : ""}`}
+                          {payment ? `Settled up · ${payMethod(e)}` : `${data.trip ? `${catName(e.category)} · ` : ""}${label(e.paid_by)} paid${ways > 1 ? ` · split ${ways} ways` : ""}`}
                         </T>
                       </View>
                       <View className="items-end gap-0.5">
@@ -320,84 +328,30 @@ export default function TabScreen() {
       <BalancesSheet c={c} open={sheet === "balances"} onClose={() => setSheet(null)} />
       <ActivitySheet c={c} open={sheet === "activity"} onClose={() => setSheet(null)} />
       <AdminSheet c={c} open={sheet === "admin"} onClose={() => setSheet(null)} />
-      <ShareSheet c={c} open={sheet === "share"} onClose={() => setSheet(null)} onImage={() => setTimeout(() => setSheet("summary"), 350)} />
+      <ShareSheet c={c} open={sheet === "share"} onClose={() => setSheet(null)} onImage={() => setTimeout(() => setSheet("summary"), 350)} top={<CodeCard c={c} />} />
+      <SettleSheet c={c} open={sheet === "settle"} onClose={closeSheet} onPay={(p) => { setSheet(null); setTimeout(() => setPaying(p), 350); }} />
       <SummarySheet data={data} slug={slug} me={identity.me} open={sheet === "summary"} onClose={() => setSheet(null)} />
       <Toast msg={toast} onDone={() => setToast(null)} />
     </SafeAreaView>
   );
 }
 
-// Your share on a receipt, like the website's bill: your balance counting up from 0, the payments that involve you
-// (Pay on yours), and what was spent. Everyone's balance is under Balances, as on the site's phone layout.
-function Bill({ c, onSettle }: { c: Ctx; onSettle: (p: Payment) => void }) {
-  const { colors } = useTheme();
-  const { data, identity } = c;
-  const me = c.member(identity.me!)!;
-  const b = data.balances[me.id] || 0;
-  const live = liveExpenses(data);
-  const total = live.filter((e) => e.kind !== "payment").reduce((a, e) => a + e.amount_paise, 0);
-  const shown = useCountUp(Math.abs(b), me.id);
-  const mine = data.settlement.filter((p) => p.from === me.id || p.to === me.id);
-  const [whole, paise] = rupees(shown).split(".");
-  const rule = <Dashes className="my-3" />;
-  return (
-    <Receipt pad="px-6 pb-4 pt-4">
-      <View className="flex-row items-center gap-2">
-        <View className={`h-1.5 w-1.5 rounded-full ${b > 0 ? "bg-pos-p" : b < 0 ? "bg-neg-p" : "bg-paper-2"}`} />
-        <T mono className="text-[13px] text-paper-2">{b > 0 ? "You get back" : b < 0 ? "You owe" : "You're all settled"}</T>
-      </View>
-      <T className="mt-2 text-[52px] font-bold leading-[58px] text-paper-ink">{whole}<T className="text-[26px] font-bold text-paper-2">.{paise ?? "00"}</T></T>
-      {mine.length > 0 && rule}
-      {mine.map((p, i) => {
-        const other = c.member(p.from === me.id ? p.to : p.from);
-        const paying = p.from === me.id;
-        return (
-          <View key={i} className="flex-row items-center gap-3 py-1.5">
-            <View className="flex-1">
-              <T mono className="text-[14px] text-paper-ink" numberOfLines={1}>{paying ? c.label(p.to) : c.label(p.from)}</T>
-              <T mono className="text-[11px] text-paper-2" numberOfLines={1}>
-                {paying ? (other?.upi_id ?? "No UPI ID yet, cash only") : me.upi_id ? "Pays you" : "Pays you · add your UPI ID to get paid"}
-              </T>
-            </View>
-            <T mono className="text-[14px] text-paper-ink">{rupees(p.amount_paise)}</T>
-            {paying && !data.ended && <Btn variant="ink" small title="Pay" onPress={() => onSettle(p)} className="h-9 px-4" />}
-          </View>
-        );
-      })}
-      {!mine.length && (
-        <View className="mt-3 flex-row items-center gap-2.5">
-          <Icon.Check color={colors["pos-p"]} size={16} />
-          <T mono className="flex-1 text-[13px] text-paper-2">{live.length ? "Nothing to pay or collect" : "Nothing spent yet. Share the link so others can join"}</T>
-        </View>
-      )}
-      {rule}
-      <T mono className="text-[12px] text-paper-2">{rupees(total)} spent · {plural(live.filter((e) => e.kind !== "payment").length, "expense")}</T>
-    </Receipt>
-  );
-}
-
 // Saved: one line with Edit. Not saved yet, or editing: the form.
 function UpiBox({ c }: { c: Ctx }) {
+  const { colors } = useTheme();
   const me = c.member(c.identity.me!)!;
-  const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  if (me.upi_id && !editing) {
-    return (
-      <View className="h-14 flex-row items-center gap-2.5 rounded-xl border border-line-2 bg-surface-2 pl-4 pr-1.5">
-        <T className="text-[13px] text-muted">Your UPI ID</T>
-        <T mono className="flex-1 text-[13px]" numberOfLines={1}>{me.upi_id}</T>
-        <Btn small title="Edit" onPress={() => { setValue(me.upi_id!); setEditing(true); }} className="h-11" />
-      </View>
-    );
-  }
+  const has = !!me.upi_id;
+  const edit = () => { setValue(me.upi_id ?? ""); setError(""); setOpen(true); };
   const save = async () => {
     setError("");
     setBusy(true);
     try {
       await c.call("PUT", `/members/${me.id}/upi`, { upi_id: value.trim() });
-      setEditing(false);
+      setOpen(false);
       await c.load();
       c.toast({ text: "UPI ID saved" });
     } catch (err) {
@@ -407,17 +361,37 @@ function UpiBox({ c }: { c: Ctx }) {
     }
   };
   return (
-    <View className="gap-3 rounded-2xl border border-line bg-surface p-5">
-      <Label>{editing ? "Change your UPI ID" : "Add your UPI ID so people can pay you"}</Label>
-      {/* First time: input and Save on one row. Editing: the input gets the full width, Cancel and Save share a row. */}
-      <View className={editing ? "gap-2" : "flex-row gap-2"}>
-        <Field className={`h-12 ${editing ? "" : "min-w-0 flex-1"}`} value={value} onChangeText={setValue} placeholder="name@bank" autoCapitalize="none" autoCorrect={false} maxLength={100} onSubmitEditing={save} />
-        <View className="flex-row gap-2">
-          {editing && <Btn className="h-12 flex-1" title="Cancel" onPress={() => setEditing(false)} />}
-          <Btn variant="ink" className={`h-12 ${editing ? "flex-1" : ""}`} title="Save" busy={busy} disabled={!value.trim()} onPress={save} />
+    <>
+      {/* the budget bar's shape: saved, a quiet bar with Edit; not yet, dashed with Add */}
+      <Tap accessibilityRole="button" accessibilityLabel={has ? "Change your UPI ID" : "Add your UPI ID"} onPress={edit}
+        className={`h-14 flex-row items-center gap-2.5 rounded-xl pl-4 pr-1.5 ${has ? "border border-line-2 bg-surface" : "border-[1.5px] border-dashed"}`}
+        style={has ? undefined : { borderColor: `${colors.accent}99` }}>
+        <Icon.Cash color={colors.accent} size={18} />
+        {has ? (
+          <>
+            <T className="text-[13px] text-muted">UPI</T>
+            <T mono className="flex-1 text-[13px]" numberOfLines={1}>{me.upi_id}</T>
+          </>
+        ) : <T className="flex-1 text-[14px] font-medium text-accent" numberOfLines={1}>Add your UPI ID to get paid</T>}
+        <View className={`h-10 justify-center rounded-lg px-3.5 ${has ? "border border-line-2 bg-surface-2" : "bg-ink"}`}>
+          <T className={`text-sm font-semibold ${has ? "" : "text-ink-text"}`}>{has ? "Edit" : "Add"}</T>
         </View>
-      </View>
-      <Err>{error}</Err>
-    </View>
+      </Tap>
+      <Sheet open={open} onClose={() => setOpen(false)} kicker="So people can pay you" title={has ? "Change UPI ID" : "Your UPI ID"}
+        footer={<>
+          <Btn className="flex-1" title="Cancel" onPress={() => setOpen(false)} />
+          <Btn variant="ink" className="flex-1" title="Save" busy={busy} disabled={!value.trim()} onPress={save} />
+        </>}>
+        <Receipt pad="px-5 py-2">
+          <ReceiptLabel right={me.name}>UPI ID</ReceiptLabel>
+          <ReceiptRow no={<Icon.Cash color={colors["paper-2"]} size={16} />} last>
+            <Field value={value} onChangeText={setValue} placeholder="name@bank" autoCapitalize="none" autoCorrect={false} autoFocus
+              maxLength={100} onSubmitEditing={save} className="h-12 border-0 text-paper-ink" />
+          </ReceiptRow>
+          <Dashes /><T mono className="pb-1 pt-2.5 text-[11px] leading-4 text-paper-2">Whoever owes you taps Pay and their UPI app opens with your ID and the amount filled in.</T>
+        </Receipt>
+        <Err>{error}</Err>
+      </Sheet>
+    </>
   );
 }

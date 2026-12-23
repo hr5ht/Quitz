@@ -9,6 +9,7 @@ export type Member = { id: number; name: string; upi_id: string | null; has_pass
 export type Expense = {
   id: number; paid_by: number; amount_paise: number; description: string; kind: "expense" | "payment";
   version: number; created_at: number; deleted: boolean; shares: Record<string, number>;
+  category?: Category | null; // trips only
 };
 export type Activity = { id: number; action: string; expense_id: number | null; details: any; created_at: number };
 export type Payment = { from: number; to: number; amount_paise: number };
@@ -17,6 +18,8 @@ export type Tab = {
   admin_login: boolean; open_admin: boolean; capacity: number; members: Member[]; expenses: Expense[];
   balances: Record<string, number>; settlement: Payment[]; activity: Activity[];
   group?: boolean; me?: number | null; // groups know you from your account
+  trip?: { starts_on: string; ends_on: string } | null; // set: a trip, open until a week after its last day
+  code?: string | null; code_on?: boolean; // the 6-character join code, and whether the admin left it on
   created_at?: number; // unix seconds
 };
 
@@ -65,6 +68,24 @@ export const plainAmount = (paise: number) => `${Math.floor(paise / 100)}.${Stri
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export const UPI_HINT = "That doesn't look like a UPI ID (name@bank).";
 
+// Trips: what each expense was for, as on the website. No category counts as Other.
+export type Category = "stay" | "travel" | "food" | "activities" | "shopping" | "other";
+export const CATS: [Category, string][] = [["stay", "Stay"], ["travel", "Travel"], ["food", "Food"], ["activities", "Activities"], ["shopping", "Shopping"], ["other", "Other"]];
+export const catName = (c?: string | null) => CATS.find(([k]) => k === (c || "other"))![1];
+
+// A trip's dates, "12 – 14 Jan" or "30 Jan – 2 Feb", with the year when it isn't this one. Dates are YYYY-MM-DD.
+export const calDay = (s: string) => new Date(`${s}T00:00:00`);
+export const tripDays = (a: string, b: string) => Math.round((calDay(b).getTime() - calDay(a).getTime()) / 864e5) + 1;
+export function tripDates(a: string, b: string) {
+  const x = calDay(a), y = calDay(b), f = (t: Date, o: Intl.DateTimeFormatOptions) => t.toLocaleDateString("en-IN", o);
+  const end = f(y, { day: "numeric", month: "short", ...(y.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
+  if (a === b) return end;
+  const sameMonth = x.getMonth() === y.getMonth() && x.getFullYear() === y.getFullYear();
+  return `${f(x, sameMonth ? { day: "numeric" } : { day: "numeric", month: "short" })} – ${end}`;
+}
+// "26 days left" a trip's way, "40h left" a quick tab's
+export const leftText = (hours: number, short?: boolean) => (hours >= 48 ? `${Math.round(hours / 24)}${short ? "d" : " days"} left` : `${hours}h left`);
+
 // Hours left of the 48 and the time-left bar's width, from the tab's own clock.
 export function lifeOf(t: Tab) {
   const now = Date.now() / 1000;
@@ -78,7 +99,7 @@ export function tabTitle(t: Tab) {
   return names.length > 3 ? `${names.slice(0, 3).join(", ")} +${names.length - 3}` : names.join(", ");
 }
 
-// A pasted link, or just the code: ".../g/abc?x" -> "abc".
+// A pasted link, or just the slug: ".../g/abc?x" -> "abc".
 export const slugFrom = (v: string) => v.trim().split("/g/").pop()!.split(/[?#/\s]/)[0];
 
 // ---------- tabs saved on this phone ----------

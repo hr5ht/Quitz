@@ -3,20 +3,28 @@
 import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams } from "expo-router";
 import { type ComponentRef, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, Share, View } from "react-native";
+import { Platform, ScrollView, Share, View } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Reanimated, { Keyframe } from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurTargetView } from "expo-blur";
 import { FADE, GlassBar, Dashes, Anim, Barcode, Btn, EASE, Err, Field, Icon, Label, Logo, Receipt, ReceiptLabel, ReceiptRow, T, Tap, Toggle } from "@/components/ui";
-import { api, saveIdentity, tabUrl } from "@/lib/api";
+import { api, calDay, saveIdentity, tabUrl, tripDates, tripDays } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
 
 const MIN = 2, MAX = 50; // same cap as the server
+// A trip's days, as on the website: from 2 months back (a trip under way) to a year ahead, at most 60 days long.
+const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const addDays = (s: string, n: number) => { const d = calDay(s); d.setDate(d.getDate() + n); return iso(d); };
+const TODAY = iso(new Date()), FIRST = addDays(TODAY, -60), LAST = addDays(TODAY, 424), MAX_DAYS = 60;
 
 export default function NewTab() {
   const { colors } = useTheme();
-  const params = useLocalSearchParams<{ name?: string }>();
+  const params = useLocalSearchParams<{ name?: string; kind?: string }>();
   const [name, setName] = useState(params.name ?? "");
+  const [trip, setTrip] = useState(params.kind === "trip");
+  const [tripName, setTripName] = useState("");
+  const [range, setRange] = useState<{ from: string; to: string | null }>({ from: TODAY, to: addDays(TODAY, 2) });
   const [people, setPeople] = useState(MIN);
   const [addNames, setAddNames] = useState(false);
   const [names, setNames] = useState<string[]>([]);
@@ -34,6 +42,8 @@ export default function NewTab() {
   const create = async () => {
     setError("");
     if (!name.trim()) return setError("Enter your name.");
+    if (trip && !tripName.trim()) return setError("Name the trip.");
+    if (trip && !range.to) return setError("Tap the last day of the trip.");
     if (protect && password.length < 4) return setError("Pick a password, at least 4 characters.");
     setBusy(true);
     try {
@@ -43,7 +53,8 @@ export default function NewTab() {
         size: people,
         admin_password: protect ? password : null,
         website: "",
-        name: "Quick Tab",
+        name: trip ? tripName.trim() : "Quick Tab",
+        ...(trip && { trip: { starts_on: range.from, ends_on: range.to } }),
       });
       // No passwords: this phone opens the tab as you. Protected: you sign in with your password like everyone.
       await saveIdentity(slug, protect ? {} : { me: admin_id, adminToken: admin_token });
@@ -55,7 +66,8 @@ export default function NewTab() {
     }
   };
 
-  const slip = <Slip name={name.trim()} people={people} protect={protect} opened={!!created} />;
+  const slip = <Slip name={name.trim()} people={people} protect={protect} opened={!!created}
+    trip={trip ? { name: tripName.trim() || "Your trip", dates: range.to ? `${tripDates(range.from, range.to)} · ${tripDays(range.from, range.to)}d` : "Pick the dates" } : null} />;
 
   // As on home and a tab: the page scrolls under a frosted bar that runs up behind the status bar.
   const head = (
@@ -97,7 +109,7 @@ export default function NewTab() {
               setTimeout(() => setCopied(false), 1500);
             }} />
             <Btn className="flex-1" variant="ink" title="Share link"
-              onPress={() => Share.share({ message: `Add what you paid on quitz, we'll settle up with UPI. ${link}`, url: link }).catch(() => {})} />
+              onPress={() => Share.share({ message: `${trip ? `Add what you pay on ${tripName.trim()} to quitz` : "Add what you paid on quitz"}, we'll settle up with UPI. ${link}`, url: link }).catch(() => {})} />
           </View>
           <Tap accessibilityRole="link" onPress={() => router.replace(`/g/${created}`)} className="flex-row items-center justify-center gap-2 py-2">
             <T className="text-[15px] font-medium text-accent">Open the tab</T>
@@ -117,10 +129,36 @@ export default function NewTab() {
       <KeyboardAvoidingView behavior={Platform.OS === "android" ? "height" : undefined} className="flex-1">
       <ScrollView contentContainerClassName="gap-7 px-5 pb-8" contentContainerStyle={{ paddingTop: insets.top + 84 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <Anim entering={FADE} className="gap-3">
-          <Eyebrow>New tab</Eyebrow>
-          <T className="text-[44px] font-bold leading-[46px]" style={{ letterSpacing: -1.6 }}>{"Open a tab\nfor the group"}</T>
-          <T className="text-[15px] leading-6 text-muted">No account needed. Open for 48 hours, read-only for a day, then deleted.</T>
+          <Eyebrow>{trip ? "New trip" : "Quick tab"}</Eyebrow>
+          <T className="text-[44px] font-bold leading-[46px]" style={{ letterSpacing: -1.6 }}>{trip ? "Open a tab\nfor the trip" : "Open a tab\nfor the group"}</T>
+          <T className="text-[15px] leading-6 text-muted">{trip
+            ? "No account needed. Dates and categories, open until a week after you're back."
+            : "No account needed. Open for 48 hours, read-only for a day, then deleted."}</T>
         </Anim>
+
+        {/* trip or quick tab, as the website asks first */}
+        <View accessibilityRole="radiogroup" className="flex-row gap-1 rounded-2xl border border-line bg-surface p-1">
+          {([[false, "Quick tab", "48 hours"], [true, "Trip", "Dates and categories"]] as const).map(([k, title, sub]) => (
+            <Tap key={title} accessibilityRole="radio" accessibilityState={{ checked: trip === k }} onPress={() => setTrip(k)}
+              className={`flex-1 items-center rounded-xl py-2.5 ${trip === k ? "bg-ink" : ""}`}>
+              <T className={`text-[15px] font-semibold ${trip === k ? "text-ink-text" : ""}`}>{title}</T>
+              <T className={`text-[12px] ${trip === k ? "text-ink-text opacity-70" : "text-muted"}`}>{sub}</T>
+            </Tap>
+          ))}
+        </View>
+
+        {trip && (
+          <Anim entering={FADE} className="gap-5">
+            <View className="gap-2">
+              <Label>Trip name</Label>
+              <Field value={tripName} onChangeText={setTripName} placeholder="Goa 2027, Manali with college friends" maxLength={40} autoCapitalize="words" />
+            </View>
+            <View className="gap-2">
+              <Label>When's the trip · tap the first day, then the last</Label>
+              <Calendar range={range} onChange={setRange} />
+            </View>
+          </Anim>
+        )}
 
         <View className="gap-2">
           <Label>Your name · you'll be the admin</Label>
@@ -220,7 +258,7 @@ const stampIn = new Keyframe({
   100: { opacity: 1, transform: [{ scale: 1 }], easing: EASE },
 }).duration(450);
 
-function Slip({ name, people, opened }: { name: string; people: number; protect: boolean; opened: boolean }) {
+function Slip({ name, people, opened, trip }: { name: string; people: number; protect: boolean; opened: boolean; trip: { name: string; dates: string } | null }) {
   const { colors } = useTheme();
   const line = (k: string, v: string) => (
     <View className="flex-row justify-between gap-3 py-0.5">
@@ -242,6 +280,8 @@ function Slip({ name, people, opened }: { name: string; people: number; protect:
       <T mono className="mt-1.5 text-center text-[12px] text-paper-2">Split it. Settle it. Call it quits.</T>
       {rule}
       {line("No.", "#new-tab")}
+      {trip && line("Trip", trip.name)}
+      {trip && line("Dates", trip.dates)}
       {line("Created", created)}
       {line("People", String(people))}
       {line("Admin", name || "You")}
@@ -256,5 +296,61 @@ function Slip({ name, people, opened }: { name: string; people: number; protect:
       <T mono className="mt-3 text-center text-[12px] text-paper-ink">Thank you for splitting with quitz</T>
       <T mono className="mt-1 pb-2 text-center text-[11px] text-paper-2">quitz.tech</T>
     </Receipt>
+  );
+}
+
+// The website's trip calendar: a month at a time. Tap the first day, then the last; tapping before the first day,
+// or once both are set, starts again.
+function Calendar({ range: { from, to }, onChange }: { range: { from: string; to: string | null }; onChange: (r: { from: string; to: string | null }) => void }) {
+  const { colors } = useTheme();
+  const [view, setView] = useState(() => { const d = calDay(from); d.setDate(1); return d; });
+  const y = view.getFullYear(), mo = view.getMonth(), days = new Date(y, mo + 1, 0).getDate();
+  const month = (n: number) => setView(new Date(y, mo + n, 1));
+  const pick = (day: string) => onChange(to || day < from ? { from: day, to: null } : { from, to: day });
+  // Cells sized from the grid's measured width, so the circles stay round on any phone; the range is a band
+  // that runs between the two circles, half a cell into the first and last day.
+  const [w, setW] = useState(0);
+  const cell = Math.floor(w / 7), dot = Math.min(cell - 4, 44), band = { position: "absolute" as const, top: (cell - dot) / 2, height: dot, backgroundColor: `${colors.accent}2e` };
+  const cells: React.ReactNode[] = Array.from({ length: view.getDay() }, (_, i) => <View key={`b${i}`} style={{ width: cell, height: cell }} />);
+  for (let d = 1; d <= days; d++) {
+    const day = iso(new Date(y, mo, d));
+    const off = day < FIRST || day > LAST || (!to && day > from && tripDays(from, day) > MAX_DAYS);
+    const end = day === from || day === (to ?? from), inside = !!to && day > from && day < to, span = !!to && to !== from;
+    cells.push(
+      <Tap key={day} disabled={off} onPress={() => pick(day)} accessibilityRole="button" accessibilityState={{ selected: end || inside, disabled: off }}
+        accessibilityLabel={calDay(day).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
+        style={{ width: cell, height: cell, alignItems: "center", justifyContent: "center", opacity: off ? 0.25 : 1 }}>
+        {inside && <View style={[band, { left: 0, right: 0 }]} />}
+        {span && day === from && <View style={[band, { left: cell / 2, right: 0 }]} />}
+        {span && day === to && <View style={[band, { left: 0, right: cell / 2 }]} />}
+        <View style={{ width: dot, height: dot, borderRadius: dot / 2, alignItems: "center", justifyContent: "center",
+          backgroundColor: end ? colors.accent : undefined, borderWidth: !end && day === TODAY ? 1 : 0, borderColor: colors["line-2"] }}>
+          <T className={`text-[15px] ${end ? "font-semibold text-ink-text" : ""}`}>{d}</T>
+        </View>
+      </Tap>,
+    );
+  }
+  const arrow = (n: number, disabled: boolean, label: string) => (
+    <Tap accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => month(n)}
+      className={`h-10 w-10 items-center justify-center rounded-xl border border-line-2 bg-surface-2 ${disabled ? "opacity-30" : ""}`}>
+      <View style={n < 0 ? undefined : { transform: [{ rotate: "180deg" }] }}><Icon.Back color={colors.text} size={16} /></View>
+    </Tap>
+  );
+  return (
+    <View className="gap-3 rounded-2xl border border-line bg-surface p-4">
+      <View className="flex-row items-center justify-between">
+        {arrow(-1, iso(view) <= FIRST.slice(0, 8) + "01", "Last month")}
+        <T className="text-[16px] font-semibold">{view.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</T>
+        {arrow(1, iso(new Date(y, mo + 1, 1)) > LAST, "Next month")}
+      </View>
+      <View className="flex-row">
+        {["S", "M", "T", "W", "T", "F", "S"].map((l, i) => <T key={i} style={{ width: cell }} className="text-center text-[12px] text-dim">{l}</T>)}
+      </View>
+      <View className="flex-row flex-wrap" onLayout={(e) => setW(e.nativeEvent.layout.width)}>{w > 0 && cells}</View>
+      <View className="flex-row justify-between border-t border-line pt-3">
+        <T className="text-sm">{to ? tripDates(from, to) : `${tripDates(from, from)} – pick the last day`}</T>
+        {to && <T mono className="text-sm text-muted">{tripDays(from, to)} day{tripDays(from, to) === 1 ? "" : "s"}</T>}
+      </View>
+    </View>
   );
 }

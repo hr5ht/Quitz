@@ -2,10 +2,11 @@
 import { type ComponentProps, type ComponentRef, type RefObject, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { router } from "expo-router";
 import {
-  ActivityIndicator, KeyboardAvoidingView, RefreshControl, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, RefreshControl, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   useWindowDimensions,
   type PressableProps, type StyleProp, type TextInputProps, type TextProps, type ViewStyle,
 } from "react-native";
+import { KeyboardAvoidingView, useKeyboardState } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
 import Reanimated, {
@@ -223,6 +224,7 @@ export function Sheet({ open, onClose, title, kicker, children, footer, overlay 
   const shown = useSharedValue(0);
   const dim = useSharedValue(0);
   const drag = useSharedValue(0);
+  const kb = useKeyboardState((k) => k.isVisible); // the keyboard covers the home-indicator strip, so no padding for it then
 
   useEffect(() => {
     if (!open) return;
@@ -238,7 +240,7 @@ export function Sheet({ open, onClose, title, kicker, children, footer, overlay 
     onPanResponderMove: (_, g) => drag.set(Math.max(0, g.dy)),
     onPanResponderRelease: (_, g) => {
       if (g.dy > 110 || g.vy > 0.9) onClose();
-      else drag.set(withSpring(0, { damping: 20, stiffness: 220 }));
+      else drag.set(withSpring(0, { damping: 20, stiffness: 220, overshootClamping: true })); // never springs up off the bottom
     },
   }), [onClose, drag]);
 
@@ -247,14 +249,18 @@ export function Sheet({ open, onClose, title, kicker, children, footer, overlay 
 
   if (!open) return null;
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1 justify-end" style={vars}>
+    // Drawn behind the navigation bar too, so the panel reaches the very bottom of the screen on Android as on iOS
+    <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+      <KeyboardAvoidingView behavior="padding" className="flex-1 justify-end" style={vars}>
         <Reanimated.View style={[StyleSheet.absoluteFill, backdrop]}>
           <Glass dim={0.5} />
           <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1" />
         </Reanimated.View>
         <Reanimated.View style={[{ maxHeight: "90%", borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1, borderBottomWidth: 0,
-          borderColor: colors["line-2"], backgroundColor: colors.surface, paddingBottom: insets.bottom }, panel]}>
+          borderColor: colors["line-2"], backgroundColor: colors.surface, paddingBottom: kb ? 0 : insets.bottom }, panel]}>
+          {/* the panel runs on below the screen's edge, so a lift or the keyboard sliding in never shows a gap under it */}
+          <View pointerEvents="none" style={{ position: "absolute", left: -1, right: -1, top: "100%", height: height, backgroundColor: colors.surface,
+            borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors["line-2"] }} />
           <View {...pan.panHandlers}>
             <View className="items-center pt-2.5"><View className="h-1 w-10 rounded-full bg-surface-3" /></View>
             <View className="flex-row items-center justify-between pb-2 pl-5 pr-3 pt-2">

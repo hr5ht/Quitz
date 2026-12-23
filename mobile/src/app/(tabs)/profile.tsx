@@ -2,7 +2,8 @@
 // UPI ID, signing out, and deleting the account.
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { Platform, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FADE, Anim, Avatar, Btn, Err, Field, Icon, Label, Logo, MenuRow, Rows, Sheet, T, useConfirm } from "@/components/ui";
 import { ApiError } from "@/lib/api";

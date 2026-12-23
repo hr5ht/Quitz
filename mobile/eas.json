@@ -12,6 +12,15 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://quitz.tech"
       }
+    },
+    "v2": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://quitz.tech"
+      }
     }
   }
 }

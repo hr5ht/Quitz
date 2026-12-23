@@ -1,7 +1,8 @@
 // Sign in, create an account, or ask for a reset link: one form, three jobs, the website's /login in the app.
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FADE, Anim, Btn, Err, Field, Icon, Label, Logo, T, Tap } from "@/components/ui";
 import { forgotPassword, signIn, signUp } from "@/lib/auth";
@@ -59,7 +60,7 @@ export default function Login() {
 
   return (
     <SafeAreaView className="flex-1 bg-bg">
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
+      <KeyboardAvoidingView behavior="padding" className="flex-1">
         <View className="flex-row items-center justify-between px-5 py-2">
           <Logo />
           <Tap accessibilityRole="button" accessibilityLabel="Close" onPress={done}

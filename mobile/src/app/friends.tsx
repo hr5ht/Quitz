@@ -1,7 +1,8 @@
 // Friends, the website's /friends: add someone by email, answer requests, and see who you split with.
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { Platform, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Avatar, BackBar, Btn, Err, Field, Icon, Label, Rows, T } from "@/components/ui";
 import { authed } from "@/lib/auth";

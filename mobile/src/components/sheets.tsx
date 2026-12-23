@@ -3,14 +3,14 @@ import * as Clipboard from "expo-clipboard";
 import { File, Paths } from "expo-file-system";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
-import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ActivityIndicator, Linking, Platform, Share, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { captureRef } from "react-native-view-shot";
 import { PeopleSheet, myFriends, type Friend, type Pick } from "@/components/people";
 import { Avatar, Tap, Btn, Dashes, Err, Field, Icon, Label, Logo, MenuRow, Receipt, Rows, Sheet, T, useConfirm, type ToastMsg } from "@/components/ui";
 import {
-  BASE, forgetTab, plainAmount, rupees, tabUrl, toPaise, UPI_HINT,
+  BASE, CATS, catName, forgetTab, plainAmount, rupees, tabUrl, toPaise, UPI_HINT, type Category,
   type Expense, type Identity, type Member, type Payment, type Tab,
 } from "@/lib/api";
 import { authed } from "@/lib/auth";
@@ -51,6 +51,7 @@ export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boole
   const [split, setSplit] = useState<"equal" | "exact">(e && Math.max(...amounts) - Math.min(...amounts) > 1 ? "exact" : "equal");
   const [picked, setPicked] = useState<number[]>(e ? Object.keys(e.shares).map(Number) : data.members.map((m) => m.id));
   const [exact, setExact] = useState<Record<number, string>>(e ? Object.fromEntries(Object.entries(e.shares).map(([id, s]) => [id, plainAmount(s)])) : {});
+  const [cat, setCat] = useState<Category>(e?.category ?? "other"); // trips only
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -64,6 +65,7 @@ export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boole
       amount_paise: paise,
       paid_by: editing ? editing.paidBy : identity.me, // new expenses are paid by you; editing keeps whoever paid
       split,
+      ...(data.trip && { category: cat }),
     };
     if (split === "equal") {
       body.participants = picked;
@@ -113,6 +115,19 @@ export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boole
         <Label>What for? <T className="text-[11px] normal-case text-dim">optional</T></Label>
         <Field value={desc} onChangeText={setDesc} maxLength={100} placeholder="Dinner, cab, tickets…" />
       </View>
+      {data.trip && (
+        <View className="gap-2">
+          <Label>Category</Label>
+          <View className="flex-row flex-wrap gap-2">
+            {CATS.map(([k, name]) => (
+              <Tap key={k} accessibilityRole="radio" accessibilityState={{ checked: cat === k }} onPress={() => setCat(k)}
+                className={`h-10 justify-center rounded-full border px-4 ${cat === k ? "border-ink bg-ink" : "border-line-2 bg-surface"}`}>
+                <T className={`text-sm ${cat === k ? "font-semibold text-ink-text" : "text-muted"}`}>{name}</T>
+              </Tap>
+            ))}
+          </View>
+        </View>
+      )}
       <View className="gap-2">
         <Label>Split</Label>
         <View className="flex-row gap-1 rounded-xl border border-line-2 bg-surface-2 p-1">
@@ -178,7 +193,7 @@ export function ExpenseDetail({ c, e: next, onClose, onEdit }: { c: Ctx; e: Expe
         <T className="text-sm text-muted">{c.label(e.paid_by)} paid {c.label(payee(e))} · {payMethod(e)} · {when(e.created_at)}</T>
       ) : (
         <>
-          <T className="text-sm text-muted">Paid by {c.label(e.paid_by)} · {when(e.created_at)}</T>
+          <T className="text-sm text-muted">{c.data.trip ? `${catName(e.category)} · ` : ""}Paid by {c.label(e.paid_by)} · {when(e.created_at)}</T>
           <Label>Split between</Label>
           <Rows>
             {Object.entries(e.shares).map(([id, s]) => (
@@ -514,11 +529,12 @@ function TabAdminSheet({ c, open, onClose }: { c: Ctx; open: boolean; onClose: (
 
 // ---------- share: link, summary image, CSV ----------
 
-export function ShareSheet({ c, open, onClose, onImage }: { c: Ctx; open: boolean; onClose: () => void; onImage: () => void }) {
+export function ShareSheet({ c, open, onClose, onImage, top }: { c: Ctx; open: boolean; onClose: () => void; onImage: () => void; top?: ReactNode }) {
   const [copied, setCopied] = useState(false);
   const link = tabUrl(c.slug);
   return (
     <Sheet open={open} onClose={onClose} kicker="Send or save" title="Share">
+      {top}
       <Rows>
         <MenuRow icon={copied ? Icon.Check : Icon.Link} title={copied ? "Copied" : "Copy link"} sub="Anyone with it can join and add expenses"
           onPress={async () => { await Clipboard.setStringAsync(link); setCopied(true); setTimeout(() => setCopied(false), 1500); }} />
@@ -539,12 +555,13 @@ export async function shareCsv(data: Tab) {
   // Names come from anyone with the link: quote them, and defuse spreadsheet formulas (=, +, -, @).
   const text = (v: unknown) => `"${String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
   const amount = (p: number) => (p < 0 ? "-" : "") + plainAmount(Math.abs(p));
-  const rows: string[][] = [["Date", "Type", "Description", "Paid by", "Amount (₹)", ...data.members.map((m) => m.name)].map(text)];
+  const cat = (e: Expense) => (data.trip ? [text(e.kind === "expense" ? catName(e.category) : "")] : []); // trips get a Category column
+  const rows: string[][] = [["Date", "Type", ...(data.trip ? ["Category"] : []), "Description", "Paid by", "Amount (₹)", ...data.members.map((m) => m.name)].map(text)];
   for (const e of data.expenses.filter((x) => !x.deleted).reverse()) {
-    rows.push([text(new Date(e.created_at * 1000).toLocaleString("en-IN")), text(e.kind), text(e.description), text(nameOf(e.paid_by)),
+    rows.push([text(new Date(e.created_at * 1000).toLocaleString("en-IN")), text(e.kind), ...cat(e), text(e.description), text(nameOf(e.paid_by)),
       amount(e.amount_paise), ...data.members.map((m) => (e.shares[m.id] ? amount(e.shares[m.id]) : ""))]);
   }
-  rows.push([], [text("Balance (+ gets back, - owes)"), "", "", "", "", ...data.members.map((m) => amount(data.balances[m.id] || 0))]);
+  rows.push([], [text("Balance (+ gets back, - owes)"), "", "", "", "", ...cat({ kind: "payment" } as Expense), ...data.members.map((m) => amount(data.balances[m.id] || 0))]);
   const file = new File(Paths.cache, "quitz.csv");
   if (file.exists) file.delete();
   file.create();

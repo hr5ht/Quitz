@@ -2,11 +2,11 @@
 // Signed in: your account's groups and tabs, the same on every device.
 import { router, useFocusEffect } from "expo-router";
 import { type ComponentRef, useCallback, useRef, useState } from "react";
-import { Linking, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurTargetView } from "expo-blur";
-import { FADE, GlassBar, usePrintRefresh, Anim, Tap, Btn, Err, Field, Icon, Label, Logo, T, Tag, useConfirm } from "@/components/ui";
-import { api, ApiError, BASE, forgetTab, rupees, savedTabs, slugFrom, tabTitle, lifeOf, type Identity, type Tab } from "@/lib/api";
+import { FADE, GlassBar, usePrintRefresh, Anim, Tap, Icon, Logo, T, Tag, useConfirm } from "@/components/ui";
+import { api, ApiError, forgetTab, rupees, savedTabs, tabTitle, lifeOf, leftText, type Identity, type Tab } from "@/lib/api";
 import { isSignedIn, myList, type Listed } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 
@@ -16,14 +16,11 @@ export default function Home() {
   const { colors } = useTheme();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [list, setList] = useState<Listed[] | null>(null); // signed in: from your account
-  const [link, setLink] = useState("");
-  const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     if (await isSignedIn()) {
       try {
-        setList(await myList());
-        return setError("");
+        return setList(await myList());
       } catch {} // offline, a lapsed session or an older server: this phone's own list, so your tabs never vanish
     }
     setList(null);
@@ -48,28 +45,6 @@ export default function Home() {
   const page = useRef<ComponentRef<typeof View>>(null); // the scrolling page, which the frosted top bar blurs on Android
   const refresh = usePrintRefresh(load, insets.top + 51);
 
-  const open = async () => {
-    // A 6-character join code ("K7M 4QX") instead of a link: the server swaps it for the tab
-    const code = link.toUpperCase().replace(/[^0-9A-Z]/g, "");
-    if (link.trim().length <= 8 && code.length === 6) {
-      try {
-        const { slug } = await api<{ slug: string }>("POST", "/api/code", { code });
-        setError("");
-        setLink("");
-        return router.push(`/g/${slug}`);
-      } catch (err) {
-        // After a wrong code the server wants Cloudflare's bot check, which only runs in a browser
-        if (err instanceof ApiError && err.status === 428) return Linking.openURL(`${BASE}/?code=${code}`);
-        return setError((err as Error).message);
-      }
-    }
-    const slug = slugFrom(link);
-    if (!slug) return setError("Paste the link someone sent you, or type its 6-character code.");
-    setError("");
-    setLink("");
-    router.push(`/g/${slug}`);
-  };
-
   const [confirmEl, ask] = useConfirm();
   const remove = async (slug: string) => {
     if (!(await ask("Remove from this phone?", "The tab stays open for everyone else. You can open it again from the link.", "Remove"))) return;
@@ -82,29 +57,17 @@ export default function Home() {
       {/* As on a tab: the page scrolls under a frosted logo bar that runs up behind the status bar. */}
       <BlurTargetView ref={page} style={{ flex: 1 }}>
       <ScrollView
-        contentContainerClassName="gap-8 px-5 pb-8"
-        contentContainerStyle={{ paddingTop: insets.top + 76 }}
+        contentContainerClassName="gap-8 px-5"
+        contentContainerStyle={{ paddingTop: insets.top + 76, paddingBottom: insets.bottom + 150 }} // clear of Join with code and Open a tab
         keyboardShouldPersistTaps="handled"
         refreshControl={refresh.control}
       >
-        <View className="gap-2.5">
-          <Label>Got a link or a code?</Label>
-          <View className="flex-row items-center gap-3">
-            <Field
-              value={link} onChangeText={setLink} onSubmitEditing={open}
-              placeholder="Paste a link or type a code" autoCapitalize="none" autoCorrect={false} returnKeyType="go" className="flex-1"
-            />
-            <Btn small variant="ink" title="Open" onPress={open} />
-          </View>
-          <Err>{error}</Err>
-        </View>
-
         {list ? (
           list.length === 0 ? (
             <View className="items-center gap-2 rounded-2xl border border-dashed border-line-2 px-6 py-8">
               <View className="mb-2 h-12 w-12 items-center justify-center rounded-2xl bg-surface-2"><Icon.Receipt color={colors.accent} size={22} /></View>
               <T className="text-[22px] font-bold">Nothing to split yet</T>
-              <T className="text-center text-sm leading-5 text-muted">Tap + to open a tab. Your tabs and groups are kept on your account, on every device.</T>
+              <T className="text-center text-sm leading-5 text-muted">Tap Open a tab to start one. Your tabs and groups are kept on your account, on every device.</T>
             </View>
           ) : (
             <>
@@ -124,7 +87,7 @@ export default function Home() {
             <View className="items-center gap-2 rounded-2xl border border-dashed border-line-2 px-6 py-8">
               <View className="mb-2 h-12 w-12 items-center justify-center rounded-2xl bg-surface-2"><Icon.Receipt color={colors.accent} size={22} /></View>
               <T className="text-[22px] font-bold">No tabs yet</T>
-              <T className="text-center text-sm leading-5 text-muted">Tap + to open a new tab, or open a link a friend sent. It's saved here with who you are, so you never have to keep the link.</T>
+              <T className="text-center text-sm leading-5 text-muted">Tap Open a tab, or Join with code from a friend's tab. It's saved here with who you are, so you never have to keep the link.</T>
             </View>
           ) : (
             <View className="overflow-hidden rounded-2xl border border-line bg-surface p-1.5">
@@ -194,7 +157,7 @@ function TabCard({ row, first, onPress, onLongPress }: { row: Row; first: boolea
       <View className="flex-1 gap-1.5">
         <T className="text-[20px] font-bold leading-6" numberOfLines={1}>{tabTitle(t)}</T>
         <View className="flex-row items-center gap-2">
-          {t.ended ? <Tag>closed</Tag> : <Tag live>{hours}h left</Tag>}
+          {t.ended ? <Tag>closed</Tag> : <Tag live>{leftText(hours, true)}</Tag>}
           <T className="flex-1 text-[13px] text-muted" numberOfLines={1}>
             {me ? `${me.name}${me.id === t.admin_id ? " · admin" : ""}` : "Pick your name"}
           </T>
@@ -226,7 +189,7 @@ function ListCard({ row, first, onPress }: { row: Listed; first: boolean; onPres
       <View className="flex-1 gap-1.5">
         <T className="text-[20px] font-bold leading-6" numberOfLines={1}>{row.name}</T>
         <View className="flex-row items-center gap-2">
-          {group ? <Tag live={!row.ended}>{row.ended ? "deleted" : "group"}</Tag> : row.ended ? <Tag>closed</Tag> : <Tag live>{row.hours}h left</Tag>}
+          {group ? <Tag live={!row.ended}>{row.ended ? "deleted" : "group"}</Tag> : row.ended ? <Tag>closed</Tag> : <Tag live>{leftText(row.hours ?? 0, true)}</Tag>}
           <T className="flex-1 text-[13px] text-muted" numberOfLines={1}>{names} · {rupees(row.spent)}</T>
         </View>
       </View>

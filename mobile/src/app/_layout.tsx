@@ -3,6 +3,7 @@ import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { LogBox } from "react-native";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ThemeProvider, useTheme } from "@/lib/theme";
 
@@ -31,10 +32,13 @@ export default function RootLayout() {
   });
   if (!fontsReady) return null; // a moment on first open; the splash screen covers it
   return (
-    <SafeAreaProvider>
-      <ThemeProvider>
-        <Screens />
-      </ThemeProvider>
-    </SafeAreaProvider>
+    // The keyboard's real size and motion on both platforms; Android 15+ no longer resizes an edge-to-edge app for it
+    <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
+      <SafeAreaProvider>
+        <ThemeProvider>
+          <Screens />
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </KeyboardProvider>
   );
 }

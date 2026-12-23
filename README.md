@@ -4,7 +4,7 @@ A bill-splitting app for India: open a tab, share one link, add what everyone pa
 
 Python · FastAPI · PostgreSQL · uv · Docker · Expo (React Native)
 
-Live: https://quitz.tech · Android app: [download the APK](https://github.com/hr5ht/Quitz/releases/tag/v1.0)
+Live: https://quitz.tech · Android app: [download the APK](https://github.com/hr5ht/Quitz/releases/latest)
 
 ## Screenshots
 

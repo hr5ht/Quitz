@@ -56,7 +56,7 @@
       <div class="rcpt-feed"><div class="paper">
         <p class="hero-label"><span class="dot" id="hero-dot"></span><span id="hero-label"></span></p>
         <p class="hero-amount num" id="hero-amount" data-paise="1"></p>
-        <ul class="pays" id="my-payments"></ul>
+        <button type="button" class="btn ink settle-btn live-only" id="settle-open" data-open="settle-sheet" hidden>Settle up<svg class="i sm"><use href="/static/icons.svg#arrow"/></svg></button>
         <p class="done" id="hero-done" hidden><svg class="i sm"><use href="/static/icons.svg#check"/></svg><span id="hero-done-text"></span></p>
         <ul class="bill-bals" id="bill-bals" aria-label="Everyone's balance"></ul>
         <p class="bill-total" id="hero-sub"></p>
@@ -119,6 +119,16 @@
       <button class="btn ink" type="submit">Save</button>
     </div>
   </form>
+</dialog>
+
+<!-- Settle up: who you pay (each with Pay) or who pays you, and how much -->
+<dialog class="sheet" id="settle-sheet" aria-labelledby="settle-title">
+  <div class="grip"></div>
+  <div class="sheet-head"><h2 id="settle-title">Settle up</h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
+  <div class="sheet-body">
+    <div class="settle-sum" id="settle-sum"><span class="k" id="settle-k"></span><b class="num" id="settle-total"></b><span id="settle-note"></span></div>
+    <ul class="pays" id="my-payments"></ul>
+  </div>
 </dialog>
 
 <dialog class="sheet" id="balances-sheet">

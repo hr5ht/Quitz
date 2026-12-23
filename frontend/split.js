@@ -192,6 +192,13 @@ function renderHero() {
     $("hero-dot").className = `dot${b > 0 ? " pos" : b < 0 ? " neg" : ""}`;
     countUp($("hero-amount"), Math.abs(b));
     $("my-payments").replaceChildren(...paymentsOf(me.id).map(paymentRow));
+    $("settle-open").hidden = !b;
+    $("settle-sum").className = `settle-sum ${b > 0 ? "pos" : "neg"}`;
+    $("settle-k").textContent = b > 0 ? "You get back" : "You owe";
+    $("settle-total").textContent = rupees(Math.abs(b));
+    $("settle-note").textContent = b < 0 ? "Pay each person below, by UPI or in cash."
+      : me.upi_id ? "They pay you below. You'll see it here once they do." : "They pay you below. Add your UPI ID so they can pay in one tap.";
+    if (!b && $("settle-sheet").open) $("settle-sheet").close(); // all paid
     if (!b) {
       $("hero-done").hidden = false;
       $("hero-done-text").textContent = live.length ? "Nothing to pay or collect" : data.group ? "Nothing spent yet" : "Nothing spent yet. Share the link so others can join";
@@ -201,6 +208,7 @@ function renderHero() {
     $("hero-dot").className = "dot";
     countUp($("hero-amount"), total);
     $("my-payments").replaceChildren();
+    $("settle-open").hidden = true;
   }
 }
 
@@ -208,7 +216,7 @@ function renderHero() {
 // The admin is one of the members. Picking their name asks for the password; the token goes with that name only.
 
 function setIdentity(next) {
-  identity = next.me === identity.me ? { ...next, budget: identity.budget } : next; // your budget stays with you
+  identity = next;
   saveIdentity(slug, identity);
   claim();
   render();
@@ -635,11 +643,34 @@ $("cat-chips").replaceChildren(...CATS.map(([value, name, ic]) =>
 // Trips: categories in the expense form, and your own budget against your share of the spending (whoever paid).
 // The budget is personal, so it lives with who you are on this device and nobody else sees it.
 const money = (p) => rupees(p).replace(/\.00$/, "");
+// Your budget lives on your member in the database, so it's the same on every device; only you can read or set it.
+// undefined: not loaded yet. null: never asked. 0: skipped.
+let budget = { for: null, paise: undefined, loading: null };
+const myBudget = () => (budget.for === identity.me ? budget.paise : undefined);
+const budgetUrl = () => `${base}/members/${identity.me}/budget`;
+async function loadBudget() {
+  const me = identity.me;
+  if (!data?.trip || !known() || budget.for === me || budget.loading === me) return;
+  budget.loading = me;
+  try {
+    let { budget_paise: paise } = await call("GET", budgetUrl());
+    // Set on this device before budgets synced: send it up once
+    const local = identity.budget ?? Number(localStorage.getItem(`quitz:${slug}:budget:${me}`) ?? NaN);
+    if (paise === null && Number.isInteger(local)) ({ budget_paise: paise } = await call("PUT", budgetUrl(), { budget_paise: local }));
+    if (identity.me === me) budget = { for: me, paise, loading: null };
+  } catch {
+    budget.loading = null; // try again on the next render
+    return;
+  }
+  renderTrip();
+  askBudget();
+}
 function renderTrip() {
   $("cat-field").hidden = !data.trip;
-  $("budget-card").hidden = !data.trip || !known();
+  loadBudget();
+  const budget = myBudget();
+  $("budget-card").hidden = !data.trip || !known() || budget === undefined; // shown once it's loaded
   if ($("budget-card").hidden) return;
-  const budget = identity.budget;
   const used = liveExpenses().reduce((t, e) => t + (e.shares[identity.me] || 0), 0), over = budget && used > budget;
   $("budget-card").classList.toggle("empty", !budget);
   $("budget-card").classList.toggle("over", !!over);
@@ -650,24 +681,30 @@ function renderTrip() {
 }
 // Asked once per person, the first time they're in a trip tab. Skipping counts as an answer.
 function askBudget() {
-  if (data?.trip && known() && !data.ended && identity.budget === undefined && !document.querySelector("dialog[open]")) openBudget();
+  if (data?.trip && known() && !data.ended && myBudget() === null && !document.querySelector("dialog[open]")) openBudget();
 }
 function openBudget() {
   $("budget-for").textContent = nameOf(identity.me);
-  $("my-budget").value = identity.budget ? String(identity.budget / 100) : "";
+  $("my-budget").value = myBudget() ? String(myBudget() / 100) : "";
   $("budget-error").textContent = "";
   $("budget-sheet").showModal();
   $("my-budget").focus();
 }
-function keepBudget(paise) {
-  identity = { ...identity, budget: paise };
-  saveIdentity(slug, identity);
+async function keepBudget(paise) {
+  const me = identity.me;
+  try {
+    ({ budget_paise: paise } = await call("PUT", budgetUrl(), { budget_paise: paise }));
+  } catch (err) {
+    if ($("budget-sheet").open) return ($("budget-error").textContent = err.message);
+    // closed without saving: don't ask again this visit
+  }
+  budget = { for: me, paise, loading: null };
   $("budget-sheet").close();
   renderTrip();
 }
 $("budget-card").onclick = openBudget;
-$("budget-skip").onclick = () => keepBudget(identity.budget || 0);
-$("budget-sheet").addEventListener("close", () => identity.budget === undefined && keepBudget(0)); // closed with X or the backdrop
+$("budget-skip").onclick = () => keepBudget(myBudget() || 0);
+$("budget-sheet").addEventListener("close", () => myBudget() === null && keepBudget(0)); // closed with X or the backdrop
 $("budget-form").onsubmit = (ev) => {
   ev.preventDefault();
   const typed = $("my-budget").value.replace(/[₹,\s]/g, "");

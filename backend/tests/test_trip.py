@@ -5,9 +5,9 @@ import pytest
 from fastapi import HTTPException
 
 from app import db
-from app.api.routes.splits import add_expense, create, edit_expense, read, undo
+from app.api.routes.splits import add_expense, create, edit_expense, get_budget, read, set_budget, undo
 from app.core.config import IST, TRIP_SETTLE
-from app.schemas import ExpenseIn, MemberIn, SplitIn, TripIn
+from app.schemas import BudgetIn, ExpenseIn, MemberIn, SplitIn, TripIn
 
 
 @pytest.fixture
@@ -74,3 +74,25 @@ def test_categories_follow_add_edit_and_undo(con):
                                              participants=[quick["admin_id"]], category="food"), x_member_token=None, user=None, con=con)
     assert read(quick["slug"], user=None, con=con)["expenses"][0]["category"] is None and q["id"]
     print("categories: kept on add, changed on edit, restored by undo; payments and quick tabs have none")
+
+
+def test_budget_is_yours_on_every_device(con):
+    body = trip()
+    body.admin_password = "pass1234"
+    t = create(body, con=con)
+    a, b, tok = t["admin_id"], t["admin_id"] + 1, t["admin_token"]
+    assert get_budget(t["slug"], a, x_member_token=tok, con=con) == {"budget_paise": None}  # never asked
+    set_budget(t["slug"], a, BudgetIn(budget_paise=1500000), x_member_token=tok, con=con)
+    assert get_budget(t["slug"], a, x_member_token=tok, con=con) == {"budget_paise": 1500000}  # any device with your session
+    for call in (lambda: get_budget(t["slug"], b, x_member_token=tok, con=con),  # someone else's: no
+                 lambda: get_budget(t["slug"], a, x_member_token=None, con=con),  # no session: no
+                 lambda: set_budget(t["slug"], b, BudgetIn(budget_paise=1), x_member_token=tok, con=con)):
+        with pytest.raises(HTTPException) as e:
+            call()
+        assert e.value.status_code == 401
+    assert "budget" not in str(read(t["slug"], user=None, con=con))  # never in what everyone sees
+    quick = create(SplitIn(members=[MemberIn(name="A")]), con=con)
+    with pytest.raises(HTTPException) as e:
+        get_budget(quick["slug"], quick["admin_id"], x_member_token=None, con=con)
+    assert e.value.status_code == 400
+    print("budget: saved on your member, read back with your session only, never shown to the tab, trips only")

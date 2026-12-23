@@ -142,14 +142,8 @@ main.tab-page .bill .hero-label { align-self: flex-start; display: inline-flex; 
   color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 25%, transparent); }
 main.tab-page .bill .hero-label .dot { background: var(--tone); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 22%, transparent); }
 main.tab-page .bill .hero-amount { margin-top: 10px; }
-/* who you pay or who pays you: tiles with faces */
-main.tab-page .bill .pays { border: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 14px; }
-main.tab-page .bill .pay-row .grow { min-width: 0; }
-main.tab-page .bill .pay-row { padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--surface-2) 80%, transparent); }
-main.tab-page .bill .pay-row + .pay-row { border-top: 1px solid var(--line); }
-main.tab-page .bill .pay-row .avatar { display: inline-grid; width: 34px; height: 34px; font-size: 12px; }
-main.tab-page .bill .pay-row b { font-weight: 600; }
-main.tab-page .bill .pay-row .amount { font-weight: 500; }
+main.tab-page .bill .settle-btn { margin-top: 16px; width: 100%; gap: 8px; }
+main.tab-page .bill:has(#hero-dot.pos) .settle-btn { background: var(--surface-2); color: var(--text); box-shadow: none; border: 1px solid var(--line-2); } /* you're owed: a quieter look */
 main.tab-page .bill .done { padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 10%, transparent); font-weight: 500; }
 /* everyone's balance (desktop) */
 main.tab-page .bill .bill-bals { border-top: 1px solid var(--line); }
@@ -166,3 +160,20 @@ main.tab-page .bill .bill-bals .l > .pos { color: var(--accent); } main.tab-page
 .dv i.neg { right: 50%; background: var(--owe); }
 main.tab-page .bill .bill-total { border-top: 1px solid var(--line); font-family: var(--mono); font-size: 12.5px; }
 @media (prefers-reduced-motion: reduce) { .dv i { transition: none; } }
+
+/* Settle up sheet: the total up top, glowing in your state's colour, then a tile per person */
+#settle-sheet .settle-sum { --tone: var(--owe); display: grid; gap: 2px; padding: 18px 18px 16px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--line));
+  background: radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--tone) 22%, transparent), transparent 65%), var(--surface-2); }
+#settle-sheet .settle-sum.pos { --tone: var(--accent); }
+#settle-sheet .settle-sum .k { color: var(--tone); font-size: 13px; font-weight: 600; }
+#settle-sheet .settle-sum b { font: 800 40px/1.1 var(--display); letter-spacing: -0.04em; }
+#settle-sheet .settle-sum span:last-child { color: var(--muted); font-size: 13px; }
+#settle-sheet .pays { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+#settle-sheet .pay-row { padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2); }
+#settle-sheet .pay-row + .pay-row { border-top: 1px solid var(--line); }
+#settle-sheet .pay-row .avatar { display: inline-grid; width: 40px; height: 40px; }
+#settle-sheet .pay-row .grow { min-width: 0; }
+#settle-sheet .pay-row b { font-weight: 600; }
+#settle-sheet .pay-row .grow span { color: var(--muted); }
+#settle-sheet .pay-row .amount { font: 600 15px var(--mono); }
+#settle-sheet .pay-row .btn { padding-inline: 16px; }

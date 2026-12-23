@@ -86,5 +86,9 @@ class ClaimIn(BaseModel):
     member_id: int
 
 
+class BudgetIn(BaseModel):
+    budget_paise: int = Field(ge=0, le=10**10)  # 0: no budget
+
+
 class UpiIn(BaseModel):
     upi_id: Optional[str] = Field(default=None, pattern=UPI_RE)

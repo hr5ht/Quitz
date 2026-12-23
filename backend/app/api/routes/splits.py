@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from ...core.config import DEMO, GRACE, IST, LOGIN_LIMIT, MAX_MEMBERS, SITE, TRIP_MAX_DAYS
 from ...core.rate_limit import rate_limited
 from ...core.security import admin_token, check_password, dec, enc, hash_password
-from ...schemas import ClaimIn, EnterIn, ExpenseIn, JoinIn, LoginIn, MemberIn, SplitIn, UpiIn
+from ...schemas import BudgetIn, ClaimIn, EnterIn, ExpenseIn, JoinIn, LoginIn, MemberIn, SplitIn, UpiIn
 from ...services import money
 from ...services import email as mail
 from ...services.splits import (compute_shares, count, create_split, get_expense, sweep_demos, group_member, load_split, log, member_auth,
@@ -324,6 +324,35 @@ def set_upi(slug: str, member_id: int, body: UpiIn, x_admin_token: Optional[str]
     log(con, s["id"], "upi_set", None, {"name": m["name"]})
     con.commit()
     return {"ok": True}
+
+
+def own_trip_member(con, s, member_id, token):
+    """A trip budget is personal: in a protected trip only that member's own session reads or sets it.
+    Without passwords, picking your name is all there is to who you are, as for everything else in that tab."""
+    if not s["ends_on"]:
+        raise HTTPException(400, "Only trips have budgets")
+    m = con.execute("SELECT * FROM members WHERE id = ? AND split_id = ?", (member_id, s["id"])).fetchone()
+    if not m:
+        raise HTTPException(404, "Member not found")
+    protected, who = member_auth(con, s, token)
+    if protected and who != member_id:
+        raise HTTPException(401, "Enter your password again: tap your name at the top.")
+    return m
+
+
+@router.get("/api/splits/{slug}/members/{member_id}/budget")
+def get_budget(slug: str, member_id: int, x_member_token: Optional[str] = Header(None), con=Depends(db.get_db)):
+    s = load_split(con, slug, ended_ok=True)
+    return {"budget_paise": own_trip_member(con, s, member_id, x_member_token)["budget_paise"]}
+
+
+@router.put("/api/splits/{slug}/members/{member_id}/budget")
+def set_budget(slug: str, member_id: int, body: BudgetIn, x_member_token: Optional[str] = Header(None), con=Depends(db.get_db)):
+    s = load_split(con, slug)
+    own_trip_member(con, s, member_id, x_member_token)
+    con.execute("UPDATE members SET budget_paise = ? WHERE id = ?", (body.budget_paise, member_id))
+    con.commit()
+    return {"budget_paise": body.budget_paise}
 
 
 @router.delete("/api/splits/{slug}/members/{member_id}")

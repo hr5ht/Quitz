@@ -193,6 +193,15 @@ dialog.sheet[open] { display: flex; flex-direction: column; animation: sheet-up 
 dialog.sheet::backdrop { background: rgb(0 0 0 / .65); animation: fade-in .2s; }
 dialog.sheet.full { margin: 0 auto; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0; border-inline: 1px solid var(--line); }
 @keyframes sheet-up { from { transform: translateY(100%); } }
+/* Nothing behind an open sheet scrolls (a modal dialog doesn't stop it, and on iPhone touch scrolls straight through) */
+html:has(dialog[open]) { overflow: hidden; }
+dialog.sheet, .sheet-body { overscroll-behavior: contain; }
+/* A full sheet on a phone is a page of its own: it fades in over a plain background instead of sliding up as a sheet */
+@media (max-width: 1023px) {
+  dialog.sheet.full { border-inline: 0; }
+  dialog.sheet.full[open] { animation: fade-in .2s; }
+  dialog.sheet.full::backdrop { background: var(--bg); }
+}
 
 /* the new tab's guest list: numbered lines on paper, like the receipt it'll print */
 .guest-list { padding: 26px 20px 22px; background: var(--paper); color: var(--paper-ink); font-family: var(--mono); font-variant-numeric: tabular-nums; mask: var(--torn); padding-bottom: 30px; }

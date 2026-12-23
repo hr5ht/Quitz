@@ -176,3 +176,14 @@ document.querySelectorAll('a[href^="#"]').forEach((a) => a.addEventListener("cli
   e.preventDefault();
   target.scrollIntoView();
 }));
+
+// Accounts aren't open yet: Sign in and Create an account say so, then the note slips away on its own
+let soonTimer;
+document.querySelectorAll("[data-soon]").forEach((b) => (b.onclick = () => {
+  const note = $("soon");
+  note.hidden = true;
+  void note.offsetWidth; // restart the pop and the countdown on a second click
+  note.hidden = false;
+  clearTimeout(soonTimer);
+  soonTimer = setTimeout(() => (note.hidden = true), 3200);
+}));

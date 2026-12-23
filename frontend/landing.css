@@ -43,7 +43,6 @@ body.landing .top { position: sticky; top: 0; z-index: 20; display: grid; grid-t
   border-image: linear-gradient(var(--bg) calc(100% - 1px), var(--line) 0) fill 0 / 0 / 0 100vmax; }
 .top-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .top-gh, .top-demo { display: none; }
-body.landing a[aria-disabled="true"] { opacity: .5; cursor: not-allowed; } /* accounts are switched off for now */
 /* the demo: a filled-in tab anyone (a recruiter, a friend) can poke at without making one */
 body.landing .top-demo { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1.5px dashed var(--line-2); color: var(--ink); font-weight: 600; font-size: 15px; }
 body.landing .top-demo:hover { border-style: solid; border-color: var(--green); }
@@ -265,7 +264,13 @@ body:not(.landing) .lp-foot { display: none; }
 /* ---------- phones and small tablets ---------- */
 body.landing .top-actions > * { white-space: nowrap; }
 /* phones: the hero's big Open a tab is right below, so the bar keeps the demo and Sign in */
-@media (max-width: 400px) { body.landing .top-signin { display: none; } } /* switched off anyway; the demo keeps the room */
+@media (max-width: 430px) {
+  body.landing .top { gap: 12px; }
+  body.landing .top-gh { display: none; }
+  body.landing .top-demo { padding: 0 12px; }
+  body.landing .top-signin { padding: 0 8px; }
+}
+@media (max-width: 359px) { body.landing .top-signin { display: none; } } /* Create an account is further down */
 @media (max-width: 880px) {
   .lp-hero { grid-template-columns: 1fr; gap: 48px; padding: 36px 0 80px; }
   .flow { grid-template-columns: 1fr; gap: 48px; padding-left: 36px; }
@@ -304,3 +309,23 @@ body.landing .top-actions > * { white-space: nowrap; }
 .lp-foot .tag-green { color: var(--green); }
 .graph-card figcaption span { white-space: nowrap; }
 .terms dd { text-wrap: pretty; }
+
+/* "Accounts are coming soon": pops up from the bottom with a line that runs down while it's shown */
+.soon-tag { padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.soon { position: fixed; z-index: 40; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); width: min(calc(100% - 32px), 420px); overflow: hidden;
+  display: flex; align-items: center; gap: 14px; padding: 14px 18px 16px 14px; border-radius: 18px; color: #f2ede2; background: #1c1a16;
+  border: 1px solid #3d392f; box-shadow: 0 24px 48px -20px rgb(0 0 0 / .6), inset 0 1px 0 rgb(255 255 255 / .06);
+  transform: translateX(-50%); animation: soon-in .45s cubic-bezier(.2, 1.4, .4, 1) both; }
+.soon[hidden] { display: none; }
+.soon-ic { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; color: #4cb282;
+  background: radial-gradient(circle at 30% 20%, rgb(76 178 130 / .35), rgb(76 178 130 / .12)); }
+.soon-ic .i { animation: soon-tick 1.6s ease-in-out infinite; }
+.soon-text { display: grid; gap: 2px; font-size: 13.5px; line-height: 1.4; }
+.soon-text b { font-size: 15px; }
+.soon-text span { color: #b3ab9b; }
+.soon-time { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #4cb282; transform-origin: left; animation: soon-time 3.2s linear both; }
+@keyframes soon-in { from { opacity: 0; transform: translate(-50%, 24px) scale(.94); } }
+@keyframes soon-time { to { transform: scaleX(0); } }
+@keyframes soon-tick { 50% { transform: rotate(-12deg); } }
+@media (prefers-reduced-motion: reduce) { .soon, .soon-ic .i { animation: none; } .soon-time { animation-duration: 3.2s; } }

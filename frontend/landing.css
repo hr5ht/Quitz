@@ -272,7 +272,7 @@ body.landing .top-actions > * { white-space: nowrap; }
 }
 @media (max-width: 359px) { body.landing .top-signin { display: none; } } /* Create an account is further down */
 @media (max-width: 880px) {
-  .lp-hero { grid-template-columns: 1fr; gap: 48px; padding: 36px 0 80px; }
+  .lp-hero { grid-template-columns: minmax(0, 1fr); gap: 48px; padding: 36px 0 80px; }
   .flow { grid-template-columns: 1fr; gap: 48px; padding-left: 36px; }
   .flow::before { left: 9px; right: auto; top: 6px; bottom: 0; border-top: 0; border-left: 2px dashed var(--line-2); }
   .flow-step { padding-top: 0; gap: 18px; }
@@ -287,12 +287,12 @@ body.landing .top-actions > * { white-space: nowrap; }
   .lp-hero h1 span { display: block; }
   .lede { font-size: 17px; margin-top: 22px; }
   /* Open a tab and the app download share a row, half each; "See how it works" goes underneath */
-  .lp-hero .btn-primary, .lp-hero .btn-quiet { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+  .lp-hero .btn-primary, .lp-hero .btn-quiet { flex: 1 1 40%; min-width: 0; white-space: nowrap; }
   .lp-hero .btn-primary { padding-left: 18px; }
   .lp-hero .btn-primary .i { margin-left: 10px; padding: 17px 14px; }
   .lp-hero .btn-primary::before, .lp-hero .btn-primary::after { right: 40px; }
   .lp-hero .btn-quiet { padding: 0 14px; gap: 8px; }
-  .lp-hero .text-link { flex: 1 1 100%; justify-content: center; }
+  .lp-hero .text-link { flex: 1 1 100%; justify-content: flex-start; }
   .lp-hero .lp-cta { justify-content: center; gap: 8px; }
   .hero-copy { padding-top: 0; }
   .lp-section { padding: 72px 0; }
@@ -300,7 +300,7 @@ body.landing .top-actions > * { white-space: nowrap; }
   .terms dl > div { grid-template-columns: 1fr; }
   .faq details p { padding-right: 0; }
   .lp-close { grid-template-columns: 1fr; padding: 36px 24px; margin-bottom: 64px; }
-  .lp-close .lp-cta a { flex: 1 1 100%; }
+  .lp-close .lp-cta > * { flex: 1 1 100%; }
   .lp-foot { flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 32px 0 calc(28px + env(safe-area-inset-bottom)); }
   .lp-foot nav { gap: 28px; }
   .receipt { padding-inline: 20px; font-size: 13px; }

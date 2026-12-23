@@ -14,18 +14,37 @@
   <script src="/static/new.js" defer></script>
 </head>
 <body>
-<header class="top">
+<header class="top new-top">
+  <a href="/" class="btn small home-btn"><svg class="i sm"><use href="/static/icons.svg#chevleft"/></svg>Home</a>
   <a href="/" class="logo"><img class="logo-mark logo-light" src="/static/logo.svg" alt="" width="28" height="28"><img class="logo-mark logo-ink" src="/static/logo-ink.svg" alt="" width="28" height="28">quitz</a>
-  <div class="row"><button type="button" class="theme-toggle" aria-label="Dark theme" aria-pressed="false"><svg class="i i-moon" aria-hidden="true"><use href="/static/icons.svg#moon"/></svg><svg class="i i-sun" aria-hidden="true"><use href="/static/icons.svg#sun"/></svg></button><a href="/" class="btn small"><svg class="i sm"><use href="/static/icons.svg#chevleft"/></svg>Home</a></div>
+  <div class="row"><button type="button" class="theme-toggle" aria-label="Dark theme" aria-pressed="false"><svg class="i i-moon" aria-hidden="true"><use href="/static/icons.svg#moon"/></svg><svg class="i i-sun" aria-hidden="true"><use href="/static/icons.svg#sun"/></svg></button><button class="btn ink small top-go" type="submit" form="create" id="top-go" hidden>Open tab<svg class="i sm"><use href="/static/icons.svg#arrow"/></svg></button></div>
 </header>
 
 <main class="page duo">
   <div class="col">
-    <form id="create" class="stack-lg">
+    <!-- Open a tab asks this first, unless the link says ?kind=trip or ?kind=quick -->
+    <section id="kind" class="stack-lg">
+      <div class="head">
+        <p class="eyebrow">New tab</p>
+        <h1>What are you splitting?</h1>
+        <p class="muted">No account needed. Everyone joins from one link.</p>
+      </div>
+      <div class="menu">
+        <button type="button" class="choice" data-kind="trip"><span class="sq-ic"><svg class="i"><use href="/static/icons.svg#car"/></svg></span><span class="grow">Trip<span>A few days away, with dates and categories. Open until a week after you're back</span></span><svg class="i sm"><use href="/static/icons.svg#chev"/></svg></button>
+        <button type="button" class="choice" data-kind="quick"><span class="sq-ic"><svg class="i"><use href="/static/icons.svg#receipt"/></svg></span><span class="grow">Quick tab<span>One dinner, a cab, a night out. Open for 48 hours</span></span><svg class="i sm"><use href="/static/icons.svg#chev"/></svg></button>
+      </div>
+    </section>
+
+    <form id="create" class="stack-lg" hidden>
     <div class="head">
-      <p class="eyebrow">New tab</p>
-      <h1>Open a tab for the group</h1>
-      <p class="muted">No account needed. Open for 48 hours, read-only for a day, then deleted.</p>
+      <p class="eyebrow"><span id="form-eyebrow">New tab</span><button type="button" class="link-btn" id="kind-back">Change</button></p>
+      <h1 id="form-title">Open a tab for the group</h1>
+      <p class="muted" id="form-note">No account needed. Open for 48 hours, read-only for a day, then deleted.</p>
+    </div>
+
+    <div class="stack" id="trip-fields" hidden>
+      <label class="label" for="trip-name">Trip name</label>
+      <input class="field" type="text" id="trip-name" maxlength="40" placeholder="Goa 2027, Manali with college friends" autocomplete="off">
     </div>
 
     <div class="stack">
@@ -76,6 +95,8 @@
         <p class="rcpt-sub">Split it. Settle it. Call it quits.</p>
         <hr>
         <div class="l"><span class="k-l">No.</span><span>#new-tab</span></div>
+        <div class="l" id="r-trip-row" hidden><span class="k-l">Trip</span><span id="r-trip"></span></div>
+        <div class="l" id="r-dates-row" hidden><span class="k-l">Dates</span><span id="r-dates"></span></div>
         <div class="l"><span class="k-l">Created</span><span id="r-when"></span></div>
         <div class="l"><span class="k-l">People</span><span id="r-size">2</span></div>
         <div class="l"><span class="k-l">Admin</span><span id="r-name">You</span></div>
@@ -136,6 +157,31 @@
   <div class="sheet-foot">
     <button type="button" class="btn ghost" id="pw-back">Back</button>
     <button class="btn ink" type="submit" form="create" id="pw-go">Open tab<svg class="i"><use href="/static/icons.svg#arrow"/></svg></button>
+  </div>
+</dialog>
+<!-- Trips: the dates come last, on a calendar. Tap the first day, then the last. -->
+<dialog class="sheet full names-sheet" id="dates-sheet" aria-labelledby="dates-title">
+  <div class="sheet-head">
+    <div class="grow"><p class="eyebrow">When's the trip</p><h2 id="dates-title">Pick the dates</h2></div>
+    <button type="button" class="icon-btn sm" id="dates-close" aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button>
+  </div>
+  <div class="sheet-body">
+    <p class="muted small-text" id="dates-hint">Tap the first day, then the last. The tab stays open a week after it.</p>
+    <div class="g-wrap"><div class="guest-list cal">
+      <div class="cal-head">
+        <button type="button" class="cal-nav" id="cal-prev" aria-label="Previous month"><svg class="i"><use href="/static/icons.svg#chevleft"/></svg></button>
+        <b id="cal-month" aria-live="polite"></b>
+        <button type="button" class="cal-nav" id="cal-next" aria-label="Next month"><svg class="i"><use href="/static/icons.svg#chev"/></svg></button>
+      </div>
+      <div class="cal-week" aria-hidden="true"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+      <div class="cal-grid" id="cal-grid"></div>
+      <p class="cal-sum"><span id="cal-range"></span><b id="cal-days"></b></p>
+    </div></div>
+    <p class="error" id="dates-error" role="alert"></p>
+  </div>
+  <div class="sheet-foot">
+    <button type="button" class="btn ghost" id="dates-back">Back</button>
+    <button class="btn ink" type="submit" form="create" id="dates-go">Open tab<svg class="i"><use href="/static/icons.svg#arrow"/></svg></button>
   </div>
 </dialog>
 </body>

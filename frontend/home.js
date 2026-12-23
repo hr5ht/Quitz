@@ -18,7 +18,7 @@ const hoursLeft = (t) => Math.max(0, Math.round((t - Date.now() / 1000) / 3600))
 function row({ slug, name, group, ended, hours, people, balance }) {
   const tag = group
     ? el("span", { className: `tag${ended ? "" : " live"}`, textContent: ended ? "deleted" : "group" })
-    : el("span", { className: `tag${ended ? "" : " live"}`, textContent: ended ? "closed" : `${hours}h left` });
+    : el("span", { className: `tag${ended ? "" : " live"}`, textContent: ended ? "closed" : hours >= 48 ? `${Math.round(hours / 24)}d left` : `${hours}h left` });
   const stand = balance == null ? null : el("span", { className: "stand" },
     balance ? el("small", { textContent: balance > 0 ? "You get back" : "You owe" }) : null,
     el("b", { className: balance > 0 ? "pos" : balance < 0 ? "neg" : "settled", textContent: balance ? rupees(Math.abs(balance)) : "Settled" }));

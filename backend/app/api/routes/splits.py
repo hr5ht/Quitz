@@ -8,14 +8,17 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import Response
 
 from ... import db
-from ...core.config import DEMO, GRACE, LOGIN_LIMIT, MAX_MEMBERS, SITE
+from datetime import datetime, timedelta
+
+from ...core.config import DEMO, GRACE, IST, LOGIN_LIMIT, MAX_MEMBERS, SITE, TRIP_MAX_DAYS
 from ...core.rate_limit import rate_limited
 from ...core.security import admin_token, check_password, dec, enc, hash_password
 from ...schemas import ClaimIn, EnterIn, ExpenseIn, JoinIn, LoginIn, MemberIn, SplitIn, UpiIn
 from ...services import money
 from ...services import email as mail
 from ...services.splits import (compute_shares, count, create_split, get_expense, sweep_demos, group_member, load_split, log, member_auth,
-                                member_ids, require_admin, require_member, set_deleted, snapshot, unique_name, upi_link, write_shares)
+                                member_ids, require_admin, require_member, set_deleted, snapshot, trip_expiry, unique_name, upi_link,
+                                write_shares)
 from ...utils import now
 from ..deps import current_user, maybe_user
 
@@ -41,6 +44,11 @@ def claim(slug: str, body: ClaimIn, x_member_token: Optional[str] = Header(None)
     return {"ok": True}
 
 
+def category_of(s, kind, category):
+    """Only a trip's expenses have a category. Payments never do."""
+    return category if s["ends_on"] and kind == "expense" else None
+
+
 @router.post("/api/splits")
 def create(body: SplitIn, con=Depends(db.get_db)):
     if body.website:
@@ -50,6 +58,19 @@ def create(body: SplitIn, con=Depends(db.get_db)):
         raise HTTPException(400, "Member names must be unique")
     if body.size and body.size < len(body.members):
         raise HTTPException(400, "More names than people")
+    if trip := body.trip:
+        today = datetime.now(IST).date()
+        if trip.ends_on < trip.starts_on:
+            raise HTTPException(400, "The trip ends before it starts")
+        if (trip.ends_on - trip.starts_on).days >= TRIP_MAX_DAYS:
+            raise HTTPException(400, f"A trip can be up to {TRIP_MAX_DAYS} days long")
+        if trip.starts_on > today + timedelta(days=365):
+            raise HTTPException(400, "Pick dates within the next year")
+        if trip_expiry(trip) <= now():
+            raise HTTPException(400, "That trip ended more than a week ago, so its tab would already be closed")
+        if not body.name.strip() or body.name.strip() == "Quick Tab":
+            raise HTTPException(400, "Give the trip a name")
+        body.name = body.name.strip()
     slug, token, _, admin_id = create_split(con, body)
     count(con, "splits")
     con.commit()
@@ -107,7 +128,7 @@ def read(slug: str, user=Depends(maybe_user), con=Depends(db.get_db)):
         shares[r["expense_id"]][r["member_id"]] = r["share_paise"]
     expenses = []
     for e in con.execute("SELECT * FROM expenses WHERE split_id = ? ORDER BY created_at DESC, id DESC", (s["id"],)):
-        expenses.append({**{k: e[k] for k in ("id", "paid_by", "amount_paise", "description", "kind", "version", "created_at")},
+        expenses.append({**{k: e[k] for k in ("id", "paid_by", "amount_paise", "description", "kind", "category", "version", "created_at")},
                          "deleted": bool(e["deleted"]), "shares": shares[e["id"]]})
     live = [(e["paid_by"], e["amount_paise"], e["shares"]) for e in expenses if not e["deleted"]]
     bal = money.balances([m["id"] for m in members], live)
@@ -131,6 +152,7 @@ def read(slug: str, user=Depends(maybe_user), con=Depends(db.get_db)):
         "settlement": [{"from": d, "to": c, "amount_paise": a} for d, c, a in money.settle(bal)],
         "activity": activity,
         "group": bool(s["owner_user_id"]),
+        "trip": {"starts_on": s["starts_on"], "ends_on": s["ends_on"]} if s["ends_on"] else None,
         "me": group_member(con, s, user) if s["owner_user_id"] else None,  # groups know who you are from your account
     }
 
@@ -159,8 +181,9 @@ def add_expense(slug: str, body: ExpenseIn, x_member_token: Optional[str] = Head
     if s["owner_user_id"] and body.kind == "payment" and group_member(con, s, user) not in (body.paid_by, *shares):
         raise HTTPException(403, "Only the person paying or being paid can record a payment")
     eid = con.execute(
-        "INSERT INTO expenses (split_id, paid_by, amount_paise, description, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
-        (s["id"], body.paid_by, body.amount_paise, body.description, body.kind, now(), now()),
+        "INSERT INTO expenses (split_id, paid_by, amount_paise, description, kind, category, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        (s["id"], body.paid_by, body.amount_paise, body.description, body.kind, category_of(s, body.kind, body.category), now(), now()),
     ).fetchone()["id"]
     write_shares(con, eid, shares)
     log(con, s["id"], "added", eid, {"description": body.description, "amount_paise": body.amount_paise}, user)
@@ -173,13 +196,14 @@ def edit_expense(slug: str, expense_id: int, body: ExpenseIn, x_member_token: Op
                  user=Depends(maybe_user), con=Depends(db.get_db)):
     s = load_split(con, slug, user=user)
     require_member(con, s, x_member_token)
-    prev = snapshot(con, get_expense(con, s["id"], expense_id))
+    e = get_expense(con, s["id"], expense_id)
+    prev = snapshot(con, e)
     shares = compute_shares(member_ids(con, s["id"]), body)
     # Optimistic lock: only update if nobody changed it since the client loaded it.
     cur = con.execute(
-        "UPDATE expenses SET paid_by = ?, amount_paise = ?, description = ?, version = version + 1, updated_at = ? "
+        "UPDATE expenses SET paid_by = ?, amount_paise = ?, description = ?, category = ?, version = version + 1, updated_at = ? "
         "WHERE id = ? AND version = ? AND deleted = 0",
-        (body.paid_by, body.amount_paise, body.description, now(), expense_id, body.version),
+        (body.paid_by, body.amount_paise, body.description, category_of(s, e["kind"], body.category), now(), expense_id, body.version),
     )
     if cur.rowcount == 0:
         raise HTTPException(409, "This expense changed since you opened it. Reload and try again.")
@@ -224,8 +248,8 @@ def undo(slug: str, activity_id: int, x_member_token: Optional[str] = Header(Non
             raise HTTPException(409, "Can't undo: a member in that version was removed")
         current = snapshot(con, e)
         con.execute(
-            "UPDATE expenses SET paid_by = ?, amount_paise = ?, description = ?, version = version + 1, updated_at = ? WHERE id = ?",
-            (prev["paid_by"], prev["amount_paise"], prev["description"], now(), e["id"]),
+            "UPDATE expenses SET paid_by = ?, amount_paise = ?, description = ?, category = ?, version = version + 1, updated_at = ? WHERE id = ?",
+            (prev["paid_by"], prev["amount_paise"], prev["description"], prev.get("category"), now(), e["id"]),
         )
         write_shares(con, e["id"], shares)
         log(con, s["id"], "edited", e["id"],

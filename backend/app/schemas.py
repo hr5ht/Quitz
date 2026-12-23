@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Annotated, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
@@ -10,6 +11,11 @@ class MemberIn(BaseModel):
     upi_id: Optional[str] = Field(default=None, pattern=UPI_RE)
 
 
+class TripIn(BaseModel):
+    starts_on: date
+    ends_on: date
+
+
 class SplitIn(BaseModel):
     members: List[MemberIn] = Field(min_length=1, max_length=MAX_MEMBERS)  # the creator (admin) first, the rest join from the link
     size: Optional[int] = Field(default=None, ge=1, le=MAX_MEMBERS)  # headcount: the split never holds more people
@@ -18,6 +24,7 @@ class SplitIn(BaseModel):
     admin_password: Optional[str] = Field(default=None, min_length=4, max_length=100)
     name: str = Field(default="Quick Tab", min_length=1, max_length=40)
     website: str = ""  # honeypot, humans never see it
+    trip: Optional[TripIn] = None  # set: a trip tab, named and open until a week after its last day
 
 
 class JoinIn(MemberIn):
@@ -41,6 +48,7 @@ class ExpenseIn(BaseModel):
     shares: Dict[int, int] = {}  # exact: member_id -> paise
     version: Optional[int] = None  # required on edit
     kind: Literal["expense", "payment"] = "expense"  # set on create only
+    category: Optional[Literal["stay", "travel", "food", "activities", "shopping", "other"]] = None  # trips only
 
 
 class ProfileIn(BaseModel):

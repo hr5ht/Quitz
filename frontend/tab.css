@@ -91,6 +91,25 @@
 .amount-input { width: 100%; border: 0; border-bottom: 1px solid var(--line-2); background: transparent; outline: none; padding: 4px 0 10px; font-size: 56px; line-height: 1.1; }
 .amount-input:focus { border-color: var(--accent); }
 .amount-input::placeholder { color: var(--dim); }
+/* trips: category chips in the expense form, and the budget bar: the same pill as the UPI line, filling up as you spend */
+.budget-bar { position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px; width: 100%; height: 52px; padding: 0 6px 0 16px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface); color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.budget-bar > :not(.fill) { position: relative; }
+.budget-bar .fill { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--accent) 16%, transparent); border-right: 2px solid var(--accent); transition: width .5s cubic-bezier(.2,.8,.2,1); }
+.budget-bar > .i { color: var(--accent); }
+.budget-bar .k { color: var(--muted); }
+.budget-bar .grow { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.budget-bar .v { font-size: 13px; color: var(--muted); }
+.budget-bar.over .fill { background: color-mix(in srgb, var(--owe) 18%, transparent); border-color: var(--owe); }
+.budget-bar.over .grow, .budget-bar.over > .i { color: var(--owe); }
+.budget-bar.empty { border: 1.5px dashed color-mix(in srgb, var(--accent) 60%, transparent); }
+.budget-bar.empty .fill { display: none; }
+.budget-bar.empty .grow { color: var(--accent); font-weight: 500; }
+.budget-bar.empty #budget-edit { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+@media (prefers-reduced-motion: reduce) { .budget-bar .fill { transition: none; } }
+@media (max-width: 430px), (min-width: 1024px) { .budget-bar .k { display: none; } } /* narrow bar: room for the amounts */
+@media (min-width: 1024px) { .budget-bar { order: -1; } } /* desktop: top of the left column, the UPI line lives in the header there */
+.cats label > span { padding: 0 14px 0 12px; }
+.cats .i { width: 16px; height: 16px; color: var(--muted); }
 .segmented { display: flex; padding: 4px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line-2); }
 .segmented label { flex: 1; cursor: pointer; }
 .segmented input { position: absolute; opacity: 0; pointer-events: none; }
@@ -108,3 +127,42 @@
 .meta .dot { margin-top: 8px; }
 .menu-row .count { font: 13px var(--mono); color: var(--muted); }
 .tab-page .day { padding-inline: 12px; }
+
+/* The tab page's bill: a soft card, not paper. Your state (green: you get back, red: you owe) shows as a chip and a glow from the corner,
+   and on desktop everyone's balance is a bar from the middle, like the budget bar. The saved image and the landing page keep the receipt */
+main.tab-page .bill { --tone: var(--muted); --paper-ink: var(--text); --paper-2: var(--muted); --rule: var(--line); --pos-p: var(--accent); --neg-p: var(--owe); }
+main.tab-page .bill:has(#hero-dot.pos) { --tone: var(--accent); }
+main.tab-page .bill:has(#hero-dot.neg) { --tone: var(--owe); }
+main.tab-page .bill .rcpt-feed { filter: none; padding-bottom: 0; }
+main.tab-page .bill .paper { mask: none; border-radius: 20px; padding: 22px; font-family: var(--sans); font-size: 14px;
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--line-2));
+  background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--tone) 20%, transparent), transparent 60%), var(--surface);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent), 0 18px 40px -24px color-mix(in srgb, var(--tone) 45%, transparent); }
+main.tab-page .bill .hero-label { align-self: flex-start; display: inline-flex; padding: 5px 12px 5px 10px; border-radius: 99px; font-size: 13px; font-weight: 600;
+  color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 25%, transparent); }
+main.tab-page .bill .hero-label .dot { background: var(--tone); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 22%, transparent); }
+main.tab-page .bill .hero-amount { margin-top: 10px; }
+/* who you pay or who pays you: tiles with faces */
+main.tab-page .bill .pays { border: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 14px; }
+main.tab-page .bill .pay-row .grow { min-width: 0; }
+main.tab-page .bill .pay-row { padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--surface-2) 80%, transparent); }
+main.tab-page .bill .pay-row + .pay-row { border-top: 1px solid var(--line); }
+main.tab-page .bill .pay-row .avatar { display: inline-grid; width: 34px; height: 34px; font-size: 12px; }
+main.tab-page .bill .pay-row b { font-weight: 600; }
+main.tab-page .bill .pay-row .amount { font-weight: 500; }
+main.tab-page .bill .done { padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 10%, transparent); font-weight: 500; }
+/* everyone's balance (desktop) */
+main.tab-page .bill .bill-bals { border-top: 1px solid var(--line); }
+main.tab-page .bill .bill-bals .l { display: grid; grid-template-columns: minmax(0, 1fr) 34% 92px; align-items: center; gap: 12px; padding: 6px 0; }
+main.tab-page .bill .bill-bals .bal-who { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text); }
+main.tab-page .bill .bill-bals .bal-who > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+main.tab-page .bill .bill-bals .avatar { width: 26px; height: 26px; font-size: 10px; }
+main.tab-page .bill .bill-bals .l > :last-child { text-align: right; font: 500 12.5px var(--mono); color: var(--muted); }
+main.tab-page .bill .bill-bals .l > .pos { color: var(--accent); } main.tab-page .bill .bill-bals .l > .neg { color: var(--owe); }
+.dv { position: relative; height: 8px; border-radius: 99px; background: var(--surface-2); }
+.dv::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--line-2); }
+.dv i { position: absolute; top: 0; bottom: 0; border-radius: 99px; transition: width .5s cubic-bezier(.2,.8,.2,1); }
+.dv i.pos { left: 50%; background: var(--accent); }
+.dv i.neg { right: 50%; background: var(--owe); }
+main.tab-page .bill .bill-total { border-top: 1px solid var(--line); font-family: var(--mono); font-size: 12.5px; }
+@media (prefers-reduced-motion: reduce) { .dv i { transition: none; } }

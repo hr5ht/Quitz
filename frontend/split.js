@@ -12,11 +12,11 @@ let editing = null; // {id, version, paidBy, description} while editing an expen
 // Desktop moves Balances, Activity and your UPI ID into the top bar, and the UPI form drops down from it.
 // Phones keep them under the bill.
 const wide = matchMedia("(min-width: 1024px)");
-const tilesHome = $("tiles").parentNode; // the bill's column; they are its last three children
+const tilesHome = $("tiles").parentNode; // the bill's column; on phones the tiles, budget and UPI line are its last children
 function placeTop() {
   const share = document.querySelector('.top [data-open="share-sheet"]');
   if (wide.matches) share.before($("tiles"), $("upi-line"));
-  else tilesHome.append($("tiles"), $("upi-line"));
+  else tilesHome.append($("tiles"), $("budget-card"), $("upi-line")); // phone: your budget sits just above your UPI ID
   if (data) renderYou();
 }
 placeTop(); wide.addEventListener("change", placeTop);
@@ -30,6 +30,10 @@ const isAdmin = () => identity.me === data.admin_id && (!!identity.adminToken ||
 const splitType = () => document.querySelector("input[name=split]:checked").value;
 // Expenses and settle-up payments share one table; payments don't count as spending.
 const liveExpenses = () => data.expenses.filter((e) => !e.deleted && e.kind === "expense");
+// Trips: what each expense was for. No category counts as Other.
+const CATS = [["stay", "Stay", "home"], ["travel", "Travel", "car"], ["food", "Food", "fork"], ["activities", "Activities", "bike"],
+  ["shopping", "Shopping", "receipt"], ["other", "Other", "wallet"]];
+const catOf = (e) => CATS.find((c) => c[0] === (e.category || "other"));
 const payMethod = (e) => e.description.split(" · ").pop(); // payments are stored as "A paid B · Cash"
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const UPI_HINT = "That doesn't look like a UPI ID (name@bank).";
@@ -117,8 +121,9 @@ function render() {
   $("admin-tile").hidden = !(isAdmin() || (data.group && known()));
   $("admin-label").textContent = $("admin-title").textContent = data.group ? "Group" : "Admin";
 
-  // Open 48h from creation, then read-only for a day (the server decides which), then deleted.
-  const when = (t) => new Date(t * 1000).toLocaleString("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" });
+  // Open 48h from creation (a trip: until a week after its last day), then read-only for a day, then deleted.
+  const when = (t) => new Date(t * 1000).toLocaleString("en-IN", data.trip
+    ? { weekday: "short", day: "numeric", month: "short" } : { weekday: "short", hour: "numeric", minute: "2-digit" });
   document.body.classList.toggle("ended", data.ended);
   $("ended-card").hidden = !data.ended;
   $("ended-title").textContent = data.group ? "This group was deleted" : `This tab closed ${when(data.expires_at)}`;
@@ -130,9 +135,11 @@ function render() {
   const people = data.members.length === 1 ? "Just one person so far" : `${data.members.length} people`;
   $("meta").hidden = false;
   $("switch").disabled = data.group; // in a group you're your account, there's nobody else to switch to
+  const trip = data.trip && `${tripDates(data.trip.starts_on, data.trip.ends_on)} · `;
+  const left = hours >= 48 ? `${Math.round(hours / 24)} days left` : `${hours}h left`;
   $("expiry").textContent = data.group ? `Group · ${people}` : data.ended
-    ? `Closed · ${people} · deleted ${when(data.deletes_at)}`
-    : `Open until ${when(data.expires_at)} · ${hours}h left · ${people}`;
+    ? `${trip || ""}Closed · ${people} · deleted ${when(data.deletes_at)}`
+    : `${trip || ""}Open until ${when(data.expires_at)} · ${left} · ${people}`;
   $("state-dot").className = `dot${data.ended ? "" : " pos"}`;
   // Time left of the 48 hours, as a line that empties.
   // First render only: the title slides in and the expense rows arrive one by one. Polling re-renders stay still.
@@ -151,6 +158,7 @@ function render() {
   $("add-member").disabled = full;
   $("add-member").textContent = full ? "Full: remove someone first" : "Add person";
   renderBalances();
+  renderTrip();
   renderExpenses();
   renderActivity();
   if (!$("admin-tile").hidden) renderAdminMembers();
@@ -162,8 +170,9 @@ function render() {
     buildMemberInputs();
   }
 
-  // New visitor (or their member was removed): "Who are you?" comes first, full screen.
+  // New visitor (or their member was removed): "Who are you?" comes first, full screen. In a trip, your budget next.
   if (!known() && !$("who-dialog").open) openPicker();
+  askBudget();
 }
 
 let heroFor; // whose numbers the hero shows; a new person counts up from 0, not from the last figure
@@ -199,7 +208,7 @@ function renderHero() {
 // The admin is one of the members. Picking their name asks for the password; the token goes with that name only.
 
 function setIdentity(next) {
-  identity = next;
+  identity = next.me === identity.me ? { ...next, budget: identity.budget } : next; // your budget stays with you
   saveIdentity(slug, identity);
   claim();
   render();
@@ -588,10 +597,15 @@ function paymentRow(p) {
 
 function renderBalances() {
   // the same balances as receipt lines on the desktop bill
+  // with a bar from the middle: right in green for who gets back, left in red for who owes, sized against the biggest balance
+  const most = Math.max(1, ...data.members.map((m) => Math.abs(data.balances[m.id] || 0)));
   $("bill-bals").replaceChildren(...data.members.map((m) => {
-    const b = data.balances[m.id] || 0;
-    return el("li", { className: "l" }, el("span", { textContent: label(m.id) }),
-      el("span", { className: b > 0 ? "pos" : b < 0 ? "neg" : "", textContent: b ? `${b > 0 ? "+" : "−"}${rupees(Math.abs(b))}` : "settled" }));
+    const b = data.balances[m.id] || 0, tone = b > 0 ? "pos" : b < 0 ? "neg" : "";
+    const fill = el("i", { className: tone });
+    fill.style.width = `${(50 * Math.abs(b)) / most}%`; // CSSOM: the CSP drops style="" attributes
+    return el("li", { className: "l" }, el("span", { className: "bal-who" }, avatar(m.name), el("span", { textContent: label(m.id) })),
+      el("span", { className: "dv", "aria-hidden": "true" }, fill),
+      el("span", { className: tone, textContent: b ? `${b > 0 ? "+" : "−"}${rupees(Math.abs(b))}` : "settled" }));
   }));
   $("balances").replaceChildren(...data.members.map((m) => {
     const b = data.balances[m.id] || 0;
@@ -611,6 +625,57 @@ function renderBalances() {
     );
   }));
 }
+
+// ---------- trip ----------
+
+// The category chips in the expense form, built once.
+$("cat-chips").replaceChildren(...CATS.map(([value, name, ic]) =>
+  el("label", {}, el("input", { type: "radio", name: "cat", value }), el("span", {}, icon(ic), name))));
+
+// Trips: categories in the expense form, and your own budget against your share of the spending (whoever paid).
+// The budget is personal, so it lives with who you are on this device and nobody else sees it.
+const money = (p) => rupees(p).replace(/\.00$/, "");
+function renderTrip() {
+  $("cat-field").hidden = !data.trip;
+  $("budget-card").hidden = !data.trip || !known();
+  if ($("budget-card").hidden) return;
+  const budget = identity.budget;
+  const used = liveExpenses().reduce((t, e) => t + (e.shares[identity.me] || 0), 0), over = budget && used > budget;
+  $("budget-card").classList.toggle("empty", !budget);
+  $("budget-card").classList.toggle("over", !!over);
+  $("budget-edit").textContent = budget ? "Edit" : "Set";
+  $("budget-left").textContent = !budget ? "Set a trip budget" : over ? `${money(used - budget)} over` : `${money(budget - used)} left`;
+  $("budget-of").textContent = budget ? `${money(used)} / ${money(budget)}` : "";
+  $("budget-fill").style.width = `${budget ? Math.min(100, (100 * used) / budget) : 0}%`; // CSSOM: the CSP drops style="" attributes
+}
+// Asked once per person, the first time they're in a trip tab. Skipping counts as an answer.
+function askBudget() {
+  if (data?.trip && known() && !data.ended && identity.budget === undefined && !document.querySelector("dialog[open]")) openBudget();
+}
+function openBudget() {
+  $("budget-for").textContent = nameOf(identity.me);
+  $("my-budget").value = identity.budget ? String(identity.budget / 100) : "";
+  $("budget-error").textContent = "";
+  $("budget-sheet").showModal();
+  $("my-budget").focus();
+}
+function keepBudget(paise) {
+  identity = { ...identity, budget: paise };
+  saveIdentity(slug, identity);
+  $("budget-sheet").close();
+  renderTrip();
+}
+$("budget-card").onclick = openBudget;
+$("budget-skip").onclick = () => keepBudget(identity.budget || 0);
+$("budget-sheet").addEventListener("close", () => identity.budget === undefined && keepBudget(0)); // closed with X or the backdrop
+$("budget-form").onsubmit = (ev) => {
+  ev.preventDefault();
+  const typed = $("my-budget").value.replace(/[₹,\s]/g, "");
+  const paise = typed ? toPaise(typed) : 0;
+  if (paise === null) return ($("budget-error").textContent = "Enter it like 15000, or leave it empty.");
+  keepBudget(paise);
+};
+$("who-dialog").addEventListener("close", () => data && askBudget());
 
 // ---------- expenses ----------
 
@@ -658,7 +723,7 @@ function expenseRow(e) {
   } else {
     const ways = Object.keys(e.shares).length;
     title = e.description;
-    sub = `${label(e.paid_by)} paid${ways > 1 ? ` · split ${ways} ways` : ""}`;
+    sub = `${data.trip ? `${catOf(e)[1]} · ` : ""}${label(e.paid_by)} paid${ways > 1 ? ` · split ${ways} ways` : ""}`;
     if (e.paid_by === identity.me) {
       const lent = e.amount_paise - mine;
       note = lent ? `You lent ${rupees(lent)}` : "Just you";
@@ -686,7 +751,7 @@ function openExpense(e) {
     ...(payment ? [
       el("p", { className: "muted", textContent: `${label(e.paid_by)} paid ${label(Number(Object.keys(e.shares)[0]))} · ${payMethod(e)} · ${when}` }),
     ] : [
-      el("p", { className: "muted", textContent: `Paid by ${label(e.paid_by)} · ${when}` }),
+      el("p", { className: "muted", textContent: `${data.trip ? `${catOf(e)[1]} · ` : ""}Paid by ${label(e.paid_by)} · ${when}` }),
       el("h3", { textContent: "Split between" }),
       el("ul", { className: "list" }, ...Object.entries(e.shares).map(([id, s]) => el("li", {},
         avatar(nameOf(Number(id))),
@@ -733,6 +798,7 @@ function startEdit(e) {
   $("form-payer").textContent = `Paid by ${e.paid_by === identity.me ? "you" : nameOf(e.paid_by)}`;
   $("desc").value = e.description;
   $("amount").value = plainAmount(e.amount_paise);
+  document.querySelectorAll("input[name=cat]").forEach((r) => (r.checked = r.value === e.category));
   const ids = Object.keys(e.shares).map(Number);
   const amounts = Object.values(e.shares);
   const isEqual = Math.max(...amounts) - Math.min(...amounts) <= 1;
@@ -786,6 +852,7 @@ $("expense-form").onsubmit = async (ev) => {
     // New expenses are paid by you; editing keeps whoever paid.
     paid_by: editing ? editing.paidBy : identity.me,
     split: splitType(),
+    category: data.trip ? document.querySelector("input[name=cat]:checked")?.value || null : null,
   };
   if (body.split === "equal") {
     body.participants = [...$("equal-box").querySelectorAll("input:checked")].map((c) => Number(c.value));
@@ -1095,6 +1162,7 @@ $("download-png").onclick = async (ev) => {
 
       rule();
       row("No.", `#${code}`, C.muted, C.ink);
+      if (data.trip) row("Trip", `${data.name} · ${tripDates(data.trip.starts_on, data.trip.ends_on)}`, C.muted, C.ink);
       row("Created", created, C.muted, C.ink);
       row("People", String(data.members.length), C.muted, C.ink);
 
@@ -1185,14 +1253,15 @@ $("download-csv").onclick = () => {
   // Names come from anyone with the link: quote them, and defuse spreadsheet formulas (=, +, -, @).
   const text = (v) => `"${String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
   const amount = (p) => (p < 0 ? "-" : "") + plainAmount(Math.abs(p));
-  const rows = [["Date", "Type", "Description", "Paid by", "Amount (₹)", ...data.members.map((m) => m.name)].map(text)];
+  const cat = (e) => (data.trip ? [text(e.kind === "expense" ? catOf(e)[1] : "")] : []); // trips get a Category column
+  const rows = [["Date", "Type", ...(data.trip ? ["Category"] : []), "Description", "Paid by", "Amount (₹)", ...data.members.map((m) => m.name)].map(text)];
   for (const e of data.expenses.filter((x) => !x.deleted).reverse()) {
     rows.push([
-      text(new Date(e.created_at * 1000).toLocaleString("en-IN")), text(e.kind), text(e.description), text(nameOf(e.paid_by)),
+      text(new Date(e.created_at * 1000).toLocaleString("en-IN")), text(e.kind), ...cat(e), text(e.description), text(nameOf(e.paid_by)),
       amount(e.amount_paise), ...data.members.map((m) => (e.shares[m.id] ? amount(e.shares[m.id]) : "")),
     ]);
   }
-  rows.push([], [text("Balance (+ gets back, - owes)"), "", "", "", "", ...data.members.map((m) => amount(data.balances[m.id] || 0))]);
+  rows.push([], [text("Balance (+ gets back, - owes)"), "", "", "", "", ...cat({}).map(() => ""), ...data.members.map((m) => amount(data.balances[m.id] || 0))]);
   // BOM so Excel reads ₹ and non-English names as UTF-8.
   saveFile(new Blob(["﻿" + rows.map((r) => r.join(",")).join("\r\n")], { type: "text/csv" }), "csv", "text/csv");
 };

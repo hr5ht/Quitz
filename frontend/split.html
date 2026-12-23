@@ -68,6 +68,14 @@
       <button type="button" class="menu-row" data-open="activity-sheet"><span class="sq-ic"><svg class="i"><use href="/static/icons.svg#history"/></svg></span><span class="grow"><b>Activity</b><span>Every change in this tab</span></span><span class="count" id="tile-activity"></span><svg class="i sm"><use href="/static/icons.svg#chev"/></svg></button>
     </div>
 
+    <!-- Trips: your own budget against your share of the spending. Only on this device, so only you see it. The bar fills as you spend -->
+    <button type="button" class="budget-bar" id="budget-card" hidden>
+      <i class="fill" id="budget-fill"></i>
+      <svg class="i"><use href="/static/icons.svg#chart"/></svg><span class="k">Budget</span>
+      <span class="grow" id="budget-left"></span><span class="v mono" id="budget-of"></span>
+      <span class="btn tiny" id="budget-edit">Set</span>
+    </button>
+
     <div class="upi-line live-only" id="upi-line" title="Your UPI ID" hidden>
       <svg class="i"><use href="/static/icons.svg#wallet"/></svg><span class="k">Your UPI ID</span><span class="grow mono" id="upi-line-id"></span>
       <button type="button" class="btn tiny" id="upi-edit">Edit</button>
@@ -168,6 +176,29 @@
   </div>
 </dialog>
 
+<!-- Trips: asked the first time you're in. Personal, so it stays on this device. -->
+<dialog class="sheet full names-sheet" id="budget-sheet" aria-labelledby="budget-title">
+  <form id="budget-form" class="sheet-form">
+    <div class="sheet-head">
+      <div class="grow"><p class="eyebrow">Just for you</p><h2 id="budget-title">Your budget for this trip</h2></div>
+      <button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button>
+    </div>
+    <div class="sheet-body">
+      <p class="muted small-text">See how much of it your share of the spending has used. Only you see it: it stays on this device.</p>
+      <div class="g-wrap"><div class="guest-list">
+        <p class="g-meta"><span>Budget</span><span id="budget-for"></span></p>
+        <div class="g-row"><span class="no">₹</span><input type="text" id="my-budget" inputmode="decimal" placeholder="15000" autocomplete="off" aria-label="Your budget in rupees"></div>
+        <p class="g-fine">Leave it empty for no budget. Change it any time from Your budget.</p>
+      </div></div>
+      <p class="error" id="budget-error" role="alert"></p>
+    </div>
+    <div class="sheet-foot">
+      <button type="button" class="btn ghost" id="budget-skip">Skip</button>
+      <button class="btn ink" type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog class="sheet" id="form-sheet">
   <form id="expense-form" class="sheet-form">
     <div class="grip"></div>
@@ -177,6 +208,7 @@
       <input type="text" id="amount" class="amount-input num" inputmode="decimal" placeholder="₹0" autocomplete="off" aria-label="Amount in rupees" required>
       <div class="stack"><label class="label" for="desc">What for · optional</label>
         <input class="field" type="text" id="desc" maxlength="100" placeholder="Dinner, cab, tickets"></div>
+      <div class="stack" id="cat-field" hidden><span class="label">Category · optional</span><div class="chips cats" id="cat-chips"></div></div>
       <div class="segmented">
         <label><input type="radio" name="split" value="equal" checked><span>Equally</span></label>
         <label><input type="radio" name="split" value="exact"><span>Exact amounts</span></label>

@@ -24,6 +24,17 @@ function toPaise(str) {
   return Number(r) * 100 + Number(f.padEnd(2, "0"));
 }
 
+// A trip's dates, "12 – 14 Jan" or "30 Jan – 2 Feb", with the year when it isn't this one. Dates are YYYY-MM-DD.
+const calDay = (s) => new Date(`${s}T00:00`);
+function tripDates(a, b) {
+  const x = calDay(a), y = calDay(b), f = (t, o) => t.toLocaleDateString("en-IN", o);
+  const end = f(y, { day: "numeric", month: "short", ...(y.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
+  if (a === b) return end;
+  const sameMonth = x.getMonth() === y.getMonth() && x.getFullYear() === y.getFullYear();
+  return `${f(x, sameMonth ? { day: "numeric" } : { day: "numeric", month: "short" })} – ${end}`;
+}
+const tripDays = (a, b) => Math.round((calDay(b) - calDay(a)) / 86400000) + 1;
+
 // 1250 -> "12.50", for inputs and UPI links.
 function plainAmount(paise) {
   return `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, "0")}`;

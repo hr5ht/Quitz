@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -12,6 +13,10 @@ TTL = 48 * 3600
 GRACE = 24 * 3600
 DEMO = "Quick Tab (demo)"
 DEMO_TTL = 8 * 3600  # demos are gone from the database after 8 hours
+# A trip tab is open until TRIP_SETTLE after its last day (in India time), then read-only for GRACE, then deleted.
+TRIP_SETTLE = 7 * 86400
+TRIP_MAX_DAYS = 60
+IST = timezone(timedelta(hours=5, minutes=30))
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 # Vercel only bundles backend/, so its build step copies ../frontend into backend/frontend.
 STATIC = next((p for p in (BACKEND_DIR / "frontend", BACKEND_DIR.parent / "frontend") if p.is_dir()), BACKEND_DIR.parent / "frontend")

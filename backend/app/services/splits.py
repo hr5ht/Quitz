@@ -1,11 +1,12 @@
 import hmac
 import json
 import secrets
+from datetime import datetime, time, timedelta
 from urllib.parse import quote, urlencode
 
 from fastapi import HTTPException
 
-from ..core.config import DEMO, DEMO_TTL, GRACE, TTL
+from ..core.config import DEMO, DEMO_TTL, GRACE, IST, TRIP_SETTLE, TTL
 from ..core.security import admin_token, enc, hash_password
 from ..utils import now
 from . import money
@@ -114,7 +115,8 @@ def write_shares(con, expense_id, shares):
 
 def snapshot(con, e):
     shares = {r["member_id"]: r["share_paise"] for r in con.execute("SELECT * FROM shares WHERE expense_id = ?", (e["id"],))}
-    return {"paid_by": e["paid_by"], "amount_paise": e["amount_paise"], "description": e["description"], "shares": shares}
+    return {"paid_by": e["paid_by"], "amount_paise": e["amount_paise"], "description": e["description"], "category": e["category"],
+            "shares": shares}
 
 
 def get_expense(con, split_id, expense_id):
@@ -124,14 +126,22 @@ def get_expense(con, split_id, expense_id):
     return e
 
 
+def trip_expiry(trip):
+    """When a trip stops taking changes: TRIP_SETTLE after the end of its last day, India time."""
+    last = datetime.combine(trip.ends_on + timedelta(days=1), time(), IST)
+    return int(last.timestamp()) + TRIP_SETTLE
+
+
 def create_split(con, body, name=None):
     name = name or body.name
     slug = secrets.token_urlsafe(16)  # 128-bit, unguessable
     pw_hash = hash_password(body.admin_password) if body.admin_password else ""
-    t = now()
+    t, trip = now(), body.trip
     sid = con.execute(
-        "INSERT INTO splits (slug, name, admin_pw_hash, last_activity_at, expires_at, created_at, capacity) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
-        (slug, name, pw_hash, t, t + TTL, t, body.size),
+        "INSERT INTO splits (slug, name, admin_pw_hash, last_activity_at, expires_at, created_at, capacity, starts_on, ends_on) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        (slug, name, pw_hash, t, trip_expiry(trip) if trip else t + TTL, t, body.size,
+         trip and trip.starts_on.isoformat(), trip and trip.ends_on.isoformat()),
     ).fetchone()["id"]
     ids = [con.execute("INSERT INTO members (split_id, name, upi_id) VALUES (?, ?, ?) RETURNING id",
                        (sid, m.name, enc(m.upi_id))).fetchone()["id"] for m in body.members]

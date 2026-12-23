@@ -18,7 +18,9 @@ CREATE TABLE IF NOT EXISTS splits (
     expires_at BIGINT NOT NULL,  -- end of the open phase, then read-only for a day, then deleted
     created_at BIGINT NOT NULL,
     capacity INTEGER,  -- most members allowed, the headcount given at creation. NULL is the default 50
-    owner_user_id TEXT  -- set: a group, private to its signed-in members and never expiring. Unset: a tab
+    owner_user_id TEXT,  -- set: a group, private to its signed-in members and never expiring. Unset: a tab
+    starts_on TEXT,  -- trips: first and last day, YYYY-MM-DD. ends_on set means it's a trip
+    ends_on TEXT
 );
 CREATE TABLE IF NOT EXISTS members (
     id {pk},
@@ -39,6 +41,7 @@ CREATE TABLE IF NOT EXISTS expenses (
     description TEXT NOT NULL,
     -- payment = a settle-up: paid_by hands money to the one member in shares
     kind TEXT NOT NULL DEFAULT 'expense' CHECK (kind IN ('expense', 'payment')),
+    category TEXT,  -- trips: stay, travel, food, activities, shopping or other. NULL counts as other
     version INTEGER NOT NULL DEFAULT 1,
     deleted INTEGER NOT NULL DEFAULT 0,
     created_at BIGINT NOT NULL,
@@ -85,7 +88,8 @@ CREATE TABLE IF NOT EXISTS stats (
 );
 """
 # Columns added after launch, for databases created before them.
-NEW_COLUMNS = {"splits": [("capacity", "INTEGER"), ("owner_user_id", "TEXT")], "members": [("pw_hash", "TEXT"), ("user_id", "TEXT"), ("invite_email", "TEXT")]}
+NEW_COLUMNS = {"splits": [("capacity", "INTEGER"), ("owner_user_id", "TEXT"), ("starts_on", "TEXT"), ("ends_on", "TEXT")],
+           "expenses": [("category", "TEXT")], "members": [("pw_hash", "TEXT"), ("user_id", "TEXT"), ("invite_email", "TEXT")]}
 # After NEW_COLUMNS, since they can index a column an older database only just got.
 INDEXES = ["CREATE INDEX IF NOT EXISTS members_user ON members (user_id)"]
 
@@ -134,8 +138,10 @@ def init():
                 con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
     for statement in INDEXES:
         con.execute(statement)
-    # Every tab is a Quick Tab now: older ones were named Tab 1, Tab 2, ... (groups keep their names, the demo keeps its own)
-    con.execute("UPDATE splits SET name = 'Quick Tab' WHERE owner_user_id IS NULL AND name NOT IN ('Quick Tab', 'Quick Tab (demo)')")
+    # Every quick tab is a Quick Tab now: older ones were named Tab 1, Tab 2, ... (groups and trips keep their names,
+    # the demo keeps its own)
+    con.execute("UPDATE splits SET name = 'Quick Tab' WHERE owner_user_id IS NULL AND ends_on IS NULL "
+                "AND name NOT IN ('Quick Tab', 'Quick Tab (demo)')")
     con.commit()
     con.close()
 

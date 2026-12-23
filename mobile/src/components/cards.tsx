@@ -1,7 +1,7 @@
 // The tab's newer cards, as on the website: the bill as a soft card that glows in your state's colour, Settle up,
 // a trip's personal budget bar, and the join code in Share.
 import * as Clipboard from "expo-clipboard";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { liveExpenses, type Ctx } from "@/components/sheets";
@@ -118,17 +118,20 @@ export function Budget({ c }: { c: Ctx }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const url = `/members/${me}/budget`;
+  const openRef = useRef(open);
+  useEffect(() => { openRef.current = open; }, [open]);
 
+  // Read again whenever the tab reloads, so a budget changed on another device shows here; not while you're typing one
   useEffect(() => {
     let alive = true;
     c.call<{ budget_paise: number | null }>("GET", url).then(({ budget_paise }) => {
-      if (!alive) return;
+      if (!alive || openRef.current) return;
       setBudget(budget_paise);
       if (budget_paise === null && !c.data.ended) setOpen(true);
     }).catch(() => {});
     return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per person, not on every poll
-  }, [me]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- c.data is a new object after each 15s reload
+  }, [me, c.data]);
 
   const keep = async (paise: number) => {
     setBusy(true);

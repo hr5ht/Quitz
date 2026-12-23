@@ -646,19 +646,21 @@ $("cat-chips").replaceChildren(...CATS.map(([value, name, ic]) =>
 const money = (p) => rupees(p).replace(/\.00$/, "");
 // Your budget lives on your member in the database, so it's the same on every device; only you can read or set it.
 // undefined: not loaded yet. null: never asked. 0: skipped.
-let budget = { for: null, paise: undefined, loading: null };
+let budget = { for: null, paise: undefined, loading: null, at: 0 };
 const myBudget = () => (budget.for === identity.me ? budget.paise : undefined);
 const budgetUrl = () => `${base}/members/${identity.me}/budget`;
 async function loadBudget() {
   const me = identity.me;
-  if (!data?.trip || !known() || budget.for === me || budget.loading === me) return;
+  // read again with the 15s poll, so a budget changed on another device shows here instead of an old one
+  if (!data?.trip || !known() || budget.loading === me || (budget.for === me && Date.now() - budget.at < 14000)) return;
   budget.loading = me;
   try {
     let { budget_paise: paise } = await call("GET", budgetUrl());
     // Set on this device before budgets synced: send it up once
     const local = identity.budget ?? Number(localStorage.getItem(`quitz:${slug}:budget:${me}`) ?? NaN);
     if (paise === null && Number.isInteger(local)) ({ budget_paise: paise } = await call("PUT", budgetUrl(), { budget_paise: local }));
-    if (identity.me === me) budget = { for: me, paise, loading: null };
+    if (identity.me === me && !$("budget-sheet").open) budget = { for: me, paise, loading: null, at: Date.now() };
+    else budget.loading = null;
   } catch {
     budget.loading = null; // try again on the next render
     return;
@@ -688,6 +690,7 @@ function openBudget() {
   $("budget-for").textContent = nameOf(identity.me);
   $("my-budget").value = myBudget() ? String(myBudget() / 100) : "";
   $("budget-error").textContent = "";
+  $("budget-skip").textContent = myBudget() === null ? "Skip" : "Cancel";
   $("budget-sheet").showModal();
   $("my-budget").focus();
 }
@@ -699,12 +702,13 @@ async function keepBudget(paise) {
     if ($("budget-sheet").open) return ($("budget-error").textContent = err.message);
     // closed without saving: don't ask again this visit
   }
-  budget = { for: me, paise, loading: null };
+  budget = { for: me, paise, loading: null, at: Date.now() };
   $("budget-sheet").close();
   renderTrip();
 }
 $("budget-card").onclick = openBudget;
-$("budget-skip").onclick = () => keepBudget(myBudget() || 0);
+// Skip answers the first ask with no budget; once there is one it's Cancel, which saves nothing
+$("budget-skip").onclick = () => (myBudget() === null ? keepBudget(0) : $("budget-sheet").close());
 $("budget-sheet").addEventListener("close", () => myBudget() === null && keepBudget(0)); // closed with X or the backdrop
 $("budget-form").onsubmit = (ev) => {
   ev.preventDefault();

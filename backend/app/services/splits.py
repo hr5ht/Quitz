@@ -6,7 +6,7 @@ from urllib.parse import quote, urlencode
 
 from fastapi import HTTPException
 
-from ..core.config import DEMO, DEMO_TTL, GRACE, IST, TRIP_SETTLE, TTL
+from ..core.config import CODE_ALPHABET, DEMO, DEMO_TTL, GRACE, IST, TRIP_SETTLE, TTL
 from ..core.security import admin_token, enc, hash_password
 from ..utils import now
 from . import money
@@ -132,6 +132,14 @@ def trip_expiry(trip):
     return int(last.timestamp()) + TRIP_SETTLE
 
 
+def new_code(con):
+    """A join code no other tab has. 30^6 is about 730 million, so a clash is rare; the unique index catches the rest."""
+    while True:
+        code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
+        if not con.execute("SELECT 1 FROM splits WHERE code = ?", (code,)).fetchone():
+            return code
+
+
 def create_split(con, body, name=None):
     name = name or body.name
     slug = secrets.token_urlsafe(16)  # 128-bit, unguessable
@@ -147,7 +155,7 @@ def create_split(con, body, name=None):
                        (sid, m.name, enc(m.upi_id))).fetchone()["id"] for m in body.members]
     if pw_hash:  # the admin password is also the admin's own member password
         con.execute("UPDATE members SET pw_hash = ? WHERE id = ?", (pw_hash, ids[0]))
-    con.execute("UPDATE splits SET admin_member_id = ? WHERE id = ?", (ids[0], sid))
+    con.execute("UPDATE splits SET admin_member_id = ?, code = ? WHERE id = ?", (ids[0], None if name == DEMO else new_code(con), sid))
     log(con, sid, "created", None, {"name": name})
     return slug, admin_token(sid, pw_hash), sid, ids[0]
 

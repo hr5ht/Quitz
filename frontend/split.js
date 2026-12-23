@@ -159,6 +159,7 @@ function render() {
   $("add-member").textContent = full ? "Full: remove someone first" : "Add person";
   renderBalances();
   renderTrip();
+  renderCode();
   renderExpenses();
   renderActivity();
   if (!$("admin-tile").hidden) renderAdminMembers();
@@ -1310,3 +1311,25 @@ $("ended-csv").onclick = $("download-csv").onclick;
 load().then(() => data && claim());
 // ponytail: 15s polling for "live" updates, switch to SSE if it ever feels laggy
 setInterval(() => { if (!document.hidden && data) load(); }, 15000);
+
+// The join code in Share: "K7M 4QX", typed on quitz.tech or in the app. Only the admin sees the switch, and the code while it's off
+function renderCode() {
+  const on = data.code_on && !data.ended;
+  $("code-card").hidden = !data.code || (!on && !isAdmin());
+  if ($("code-card").hidden) return;
+  $("code-text").textContent = `${data.code.slice(0, 3)} ${data.code.slice(3)}`;
+  $("code-card").classList.toggle("off", !on);
+  $("code-sub").textContent = data.ended ? "This tab has closed" : on ? "Type it on quitz.tech or in the app" : "Switched off: only the link opens this tab";
+  $("copy-code").hidden = !on;
+  $("code-switch-row").hidden = !isAdmin() || data.ended;
+  $("code-switch").checked = data.code_on;
+}
+$("copy-code").onclick = (ev) => copyText(data.code, ev.currentTarget);
+$("code-switch").onchange = async (ev) => {
+  try {
+    await adminApi("PUT", `${base}/code`, { on: ev.target.checked });
+    await load();
+  } catch {
+    ev.target.checked = !ev.target.checked;
+  }
+};

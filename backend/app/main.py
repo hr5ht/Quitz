@@ -35,7 +35,8 @@ async def security_headers(request, call_next):
     else:
         resp = await call_next(request)
     resp.headers.update({
-        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+        + ("; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com" if path == "/" else ""),  # Turnstile, for join codes
         "X-Frame-Options": "DENY",
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",

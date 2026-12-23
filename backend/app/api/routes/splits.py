@@ -4,19 +4,19 @@ from typing import Optional
 
 import qrcode
 import qrcode.image.svg
-from fastapi import APIRouter, Depends, Header, HTTPException
-from fastapi.responses import Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
 
 from ... import db
 from datetime import datetime, timedelta
 
-from ...core.config import DEMO, GRACE, IST, LOGIN_LIMIT, MAX_MEMBERS, SITE, TRIP_MAX_DAYS
-from ...core.rate_limit import rate_limited
+from ...core.config import CODE_LIMIT, CODE_SURGE, DEMO, GRACE, IST, LOGIN_LIMIT, MAX_MEMBERS, SITE, TRIP_MAX_DAYS, TURNSTILE_SITE_KEY
+from ...core.rate_limit import client_ip, limited, peek, rate_limited
 from ...core.security import admin_token, check_password, dec, enc, hash_password
-from ...schemas import BudgetIn, ClaimIn, EnterIn, ExpenseIn, JoinIn, LoginIn, MemberIn, SplitIn, UpiIn
-from ...services import money
+from ...schemas import BudgetIn, ClaimIn, CodeIn, CodeOnIn, EnterIn, ExpenseIn, JoinIn, LoginIn, MemberIn, SplitIn, UpiIn
+from ...services import money, turnstile
 from ...services import email as mail
-from ...services.splits import (compute_shares, count, create_split, get_expense, sweep_demos, group_member, load_split, log, member_auth,
+from ...services.splits import (compute_shares, new_code, count, create_split, get_expense, sweep_demos, group_member, load_split, log, member_auth,
                                 member_ids, require_admin, require_member, set_deleted, snapshot, trip_expiry, unique_name, upi_link,
                                 write_shares)
 from ...utils import now
@@ -154,7 +154,50 @@ def read(slug: str, user=Depends(maybe_user), con=Depends(db.get_db)):
         "group": bool(s["owner_user_id"]),
         "trip": {"starts_on": s["starts_on"], "ends_on": s["ends_on"]} if s["ends_on"] else None,
         "me": group_member(con, s, user) if s["owner_user_id"] else None,  # groups know who you are from your account
+        "code": code_of(con, s),
+        "code_on": not s["code_off"],
     }
+
+
+def code_of(con, s):
+    """A quick tab's or trip's join code. Tabs from before codes get one the first time they're read."""
+    if s["owner_user_id"] or s["name"] == DEMO:
+        return None
+    if not s["code"]:
+        s = {**s, "code": new_code(con)}
+        con.execute("UPDATE splits SET code = ? WHERE id = ?", (s["code"], s["id"]))
+        con.commit()
+    return s["code"]
+
+
+@router.post("/api/code")
+def open_by_code(body: CodeIn, request: Request, con=Depends(db.get_db)):
+    """A join code gives back the tab's link. Every try counts against the IP; a wrong one (or a run of them
+    across the site) means the bot check from then on, so guessing 6 characters goes nowhere."""
+    ip = client_ip(request)
+    if limited(con, f"code:{ip}", *CODE_LIMIT):
+        raise HTTPException(429, "Too many tries. Wait 10 minutes and try again.")
+    suspicious = peek(con, f"codemiss:{ip}", CODE_LIMIT[1]) or peek(con, "codemiss", CODE_SURGE[1]) >= CODE_SURGE[0]
+    if TURNSTILE_SITE_KEY and suspicious and not turnstile.human(body.check, ip):
+        return JSONResponse({"detail": "Confirm you're a person to keep going", "challenge": TURNSTILE_SITE_KEY}, status_code=428)
+    code = "".join(ch for ch in body.code.upper() if ch.isalnum())
+    s = con.execute("SELECT * FROM splits WHERE code = ?", (code,)).fetchone() if len(code) == 6 else None
+    if not s or s["code_off"] or s["owner_user_id"] or s["expires_at"] + GRACE < now():
+        limited(con, f"codemiss:{ip}", 10**9, CODE_LIMIT[1])  # counted, never limited here
+        limited(con, "codemiss", 10**9, CODE_SURGE[1])
+        raise HTTPException(404, "No open tab has that code. Check it and try again.")
+    return {"slug": s["slug"]}
+
+
+@router.put("/api/splits/{slug}/code")
+def set_code_on(slug: str, body: CodeOnIn, x_admin_token: Optional[str] = Header(None), user=Depends(maybe_user),
+                con=Depends(db.get_db)):
+    """The admin can stop people joining with the code; the link still works."""
+    s = load_split(con, slug, user=user)
+    require_admin(s, x_admin_token, user)
+    con.execute("UPDATE splits SET code_off = ? WHERE id = ?", (0 if body.on else 1, s["id"]))
+    con.commit()
+    return {"code_on": body.on}
 
 
 @router.get("/api/splits/{slug}/qr")

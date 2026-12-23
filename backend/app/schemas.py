@@ -86,6 +86,15 @@ class ClaimIn(BaseModel):
     member_id: int
 
 
+class CodeIn(BaseModel):
+    code: str = Field(max_length=20)
+    check: Optional[str] = Field(default=None, max_length=4096)  # the Turnstile token, when asked for one
+
+
+class CodeOnIn(BaseModel):
+    on: bool
+
+
 class BudgetIn(BaseModel):
     budget_paise: int = Field(ge=0, le=10**10)  # 0: no budget
 

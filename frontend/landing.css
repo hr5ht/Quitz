@@ -329,3 +329,20 @@ body.landing .top-actions > * { white-space: nowrap; }
 @keyframes soon-time { to { transform: scaleX(0); } }
 @keyframes soon-tick { 50% { transform: rotate(-12deg); } }
 @media (prefers-reduced-motion: reduce) { .soon, .soon-ic .i { animation: none; } .soon-time { animation-duration: 3.2s; } }
+
+/* "Got a code?": one field the height and shape of the buttons above it, as wide as Open a tab and Get the app together */
+.code-join { width: min(100%, 372px); margin-top: 14px; }
+.code-box { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 5px 0 18px; border-radius: 12px; border: 1.5px dashed var(--line-2); background: transparent;
+  transition: border-color .2s, box-shadow .2s, background .2s; }
+.code-box:hover { border-style: solid; border-color: var(--ink-3); }
+.code-box:focus-within { border-style: solid; border-color: var(--green); background: var(--paper); box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 16%, transparent); }
+.code-k { flex: none; font-weight: 600; color: var(--ink-3); cursor: text; }
+.code-box input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font: 600 17px var(--mono); letter-spacing: .22em; text-transform: uppercase; }
+.code-box input::placeholder { color: color-mix(in srgb, var(--ink-3) 45%, transparent); }
+.code-go { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 9px; color: var(--on-green); background: var(--green); transition: transform .15s; }
+.code-go:active { transform: translateY(1px) scale(.97); }
+.code-msg { margin-top: 8px; font-size: 13.5px; color: var(--ink-3); }
+.code-msg:empty { display: none; }
+.code-msg.bad { color: var(--owe, #b4432e); }
+.code-check { margin-top: 10px; }
+@media (max-width: 430px) { .code-join { width: 100%; } }

@@ -187,3 +187,54 @@ document.querySelectorAll("[data-soon]").forEach((b) => (b.onclick = () => {
   clearTimeout(soonTimer);
   soonTimer = setTimeout(() => (note.hidden = true), 3200);
 }));
+
+// Join with a code: the server swaps it for the tab's link. After a wrong code it may want Cloudflare's bot check first
+if ($("code-join")) {
+  let check = null;
+  const msg = (text, bad) => {
+    $("code-msg").textContent = text;
+    $("code-msg").classList.toggle("bad", !!bad);
+  };
+  $("join-code").oninput = (ev) => {
+    ev.target.value = ev.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 6);
+    msg("");
+  };
+  $("code-join").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const code = $("join-code").value;
+    if (code.length !== 6) return msg("A code is 6 letters and numbers.", true);
+    msg("Opening…");
+    const res = await fetch("/api/code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, check }) }).catch(() => null);
+    const body = res ? await res.json().catch(() => ({})) : {};
+    check = null; // a token works once
+    if (res?.ok) return location.assign(`/g/${body.slug}`);
+    if (res?.status === 428) return botCheck(body.challenge);
+    msg(res ? body.detail || "Something went wrong. Try again." : "Couldn't reach quitz. Check your connection.", true);
+  };
+  async function botCheck(sitekey) {
+    msg("One quick check that you're a person…");
+    if (!window.turnstile) {
+      await new Promise((ok, fail) => document.head.append(Object.assign(document.createElement("script"), {
+        src: "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit", onload: ok, onerror: fail,
+      }))).catch(() => null);
+    }
+    if (!window.turnstile) return msg("The check didn't load. Try again in a bit.", true);
+    $("code-check").hidden = false;
+    $("code-check").replaceChildren();
+    window.turnstile.render($("code-check"), {
+      sitekey,
+      theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
+      callback: (token) => {
+        check = token;
+        $("code-check").hidden = true;
+        $("code-join").requestSubmit();
+      },
+    });
+  }
+  // The app sends people here with ?code= when the bot check is needed, since it can't show one itself
+  const pre = new URLSearchParams(location.search).get("code");
+  if (pre) {
+    $("join-code").value = pre.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 6);
+    $("code-join").requestSubmit();
+  }
+}

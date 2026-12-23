@@ -144,6 +144,14 @@
   <div class="grip"></div>
   <div class="sheet-head"><h2>Share</h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
   <div class="sheet-body menu">
+    <!-- The join code: typed on quitz.tech or in the app instead of opening the link. The admin can switch it off -->
+    <div class="code-card" id="code-card" hidden>
+      <span class="k">Join code</span>
+      <b class="code-big" id="code-text"></b>
+      <span class="code-sub" id="code-sub"></span>
+      <button type="button" class="btn tiny" id="copy-code">Copy</button>
+      <label class="code-switch" id="code-switch-row" hidden><input type="checkbox" role="switch" id="code-switch"><span>Let people join with the code</span></label>
+    </div>
     <button type="button" class="choice" id="copy-link"><span class="sq-ic"><svg class="i"><use href="/static/icons.svg#link"/></svg></span><span class="grow">Copy link to this tab<span>For the group chat</span></span></button>
     <button type="button" class="choice" id="download-png"><span class="sq-ic"><svg class="i"><use href="/static/icons.svg#image"/></svg></span><span class="grow">Save summary image<span>Balances and payments on one receipt</span></span></button>
     <button type="button" class="choice" id="download-csv"><span class="sq-ic"><svg class="i"><use href="/static/icons.svg#file"/></svg></span><span class="grow">Download expenses<span>A CSV with everyone's share</span></span></button>

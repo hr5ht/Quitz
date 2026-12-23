@@ -2,11 +2,11 @@
 // Signed in: your account's groups and tabs, the same on every device.
 import { router, useFocusEffect } from "expo-router";
 import { type ComponentRef, useCallback, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Linking, ScrollView, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurTargetView } from "expo-blur";
 import { FADE, GlassBar, usePrintRefresh, Anim, Tap, Btn, Err, Field, Icon, Label, Logo, T, Tag, useConfirm } from "@/components/ui";
-import { api, ApiError, forgetTab, rupees, savedTabs, slugFrom, tabTitle, lifeOf, type Identity, type Tab } from "@/lib/api";
+import { api, ApiError, BASE, forgetTab, rupees, savedTabs, slugFrom, tabTitle, lifeOf, type Identity, type Tab } from "@/lib/api";
 import { isSignedIn, myList, type Listed } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 
@@ -48,9 +48,23 @@ export default function Home() {
   const page = useRef<ComponentRef<typeof View>>(null); // the scrolling page, which the frosted top bar blurs on Android
   const refresh = usePrintRefresh(load, insets.top + 51);
 
-  const open = () => {
+  const open = async () => {
+    // A 6-character join code ("K7M 4QX") instead of a link: the server swaps it for the tab
+    const code = link.toUpperCase().replace(/[^0-9A-Z]/g, "");
+    if (link.trim().length <= 8 && code.length === 6) {
+      try {
+        const { slug } = await api<{ slug: string }>("POST", "/api/code", { code });
+        setError("");
+        setLink("");
+        return router.push(`/g/${slug}`);
+      } catch (err) {
+        // After a wrong code the server wants Cloudflare's bot check, which only runs in a browser
+        if (err instanceof ApiError && err.status === 428) return Linking.openURL(`${BASE}/?code=${code}`);
+        return setError((err as Error).message);
+      }
+    }
     const slug = slugFrom(link);
-    if (!slug) return setError("Paste the link someone sent you.");
+    if (!slug) return setError("Paste the link someone sent you, or type its 6-character code.");
     setError("");
     setLink("");
     router.push(`/g/${slug}`);
@@ -74,11 +88,11 @@ export default function Home() {
         refreshControl={refresh.control}
       >
         <View className="gap-2.5">
-          <Label>Got a link?</Label>
+          <Label>Got a link or a code?</Label>
           <View className="flex-row items-center gap-3">
             <Field
               value={link} onChangeText={setLink} onSubmitEditing={open}
-              placeholder="Paste a tab link" autoCapitalize="none" autoCorrect={false} returnKeyType="go" className="flex-1"
+              placeholder="Paste a link or type a code" autoCapitalize="none" autoCorrect={false} returnKeyType="go" className="flex-1"
             />
             <Btn small variant="ink" title="Open" onPress={open} />
           </View>

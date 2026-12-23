@@ -36,3 +36,9 @@ def limited(con, key, limit, window):
         (key, t, t - window, t - window, t)).fetchone()["hits"]
     con.commit()
     return hits > limit
+
+
+def peek(con, key, window):
+    """How many hits limited() has counted for key in its current window, without adding one."""
+    r = con.execute("SELECT window_start, hits FROM rate_limits WHERE key = ?", (key,)).fetchone()
+    return r["hits"] if r and r["window_start"] > now() - window else 0

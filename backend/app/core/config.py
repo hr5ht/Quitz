@@ -33,6 +33,13 @@ EMAIL_RE = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 SITE = "https://quitz.tech"
 # Accounts (sign in, profile, friends, groups) are switched off: only quick tabs work. True turns them back on.
 ACCOUNTS = False
+# Join codes: 6 characters to read out across a table. No 0/O, 1/I/L or U, so nothing looks or sounds alike
+CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
+CODE_LIMIT = (10, 600)  # code tries per IP, 10 every 10 minutes. After a wrong one, that IP gets the bot check for the rest of the window
+CODE_SURGE = (200, 3600)  # wrong codes across the whole site; past this, everyone gets the bot check
+# Cloudflare Turnstile, the bot check. Unset (local): the limits above still apply, just no check
+TURNSTILE_SITE_KEY = os.environ.get("TURNSTILE_SITE_KEY", "")
+TURNSTILE_SECRET = os.environ.get("TURNSTILE_SECRET_KEY", "")
 FOREVER = 4102444800  # 1 Jan 2100: a group's expires_at, so groups never close or get cleaned up
 
 # Neon Auth owns sign-up, passwords and sessions. This is its Auth URL, from the Neon Console.

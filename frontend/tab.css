@@ -177,3 +177,19 @@ main.tab-page .bill .bill-total { border-top: 1px solid var(--line); font-family
 #settle-sheet .pay-row .grow span { color: var(--muted); }
 #settle-sheet .pay-row .amount { font: 600 15px var(--mono); }
 #settle-sheet .pay-row .btn { padding-inline: 16px; }
+
+/* Share: the join code on a card, big and spaced so it reads out loud; dimmed and struck through while switched off */
+.code-card { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; padding: 16px 16px 14px; border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); background: radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 65%), var(--surface-2); }
+.code-card .k { grid-column: 1 / -1; font-size: 13px; font-weight: 600; color: var(--accent); }
+.code-big { font: 700 34px/1.15 var(--mono); letter-spacing: .14em; }
+.code-sub { grid-column: 1; font-size: 13px; color: var(--muted); }
+.code-card #copy-code { grid-row: 2; grid-column: 2; }
+.code-switch { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; cursor: pointer; }
+.code-switch input { appearance: none; flex: none; width: 40px; height: 24px; border-radius: 99px; background: var(--surface-3); position: relative; cursor: pointer; transition: background .2s; }
+.code-switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text); transition: transform .2s; }
+.code-switch input:checked { background: var(--accent); }
+.code-switch input:checked::after { transform: translateX(16px); background: var(--accent-text); }
+.code-switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.code-card.off { --accent: var(--muted); }
+.code-card.off .code-big { color: var(--dim); text-decoration: line-through; text-decoration-thickness: 2px; }

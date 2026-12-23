@@ -89,10 +89,10 @@ CREATE TABLE IF NOT EXISTS stats (
 );
 """
 # Columns added after launch, for databases created before them.
-NEW_COLUMNS = {"splits": [("capacity", "INTEGER"), ("owner_user_id", "TEXT"), ("starts_on", "TEXT"), ("ends_on", "TEXT")],
+NEW_COLUMNS = {"splits": [("capacity", "INTEGER"), ("owner_user_id", "TEXT"), ("starts_on", "TEXT"), ("ends_on", "TEXT"), ("code", "TEXT"), ("code_off", "INTEGER")],
            "expenses": [("category", "TEXT")], "members": [("pw_hash", "TEXT"), ("user_id", "TEXT"), ("invite_email", "TEXT"), ("budget_paise", "INTEGER")]}
 # After NEW_COLUMNS, since they can index a column an older database only just got.
-INDEXES = ["CREATE INDEX IF NOT EXISTS members_user ON members (user_id)"]
+INDEXES = ["CREATE INDEX IF NOT EXISTS members_user ON members (user_id)", "CREATE UNIQUE INDEX IF NOT EXISTS splits_code ON splits (code)"]
 
 
 class PgConnection:

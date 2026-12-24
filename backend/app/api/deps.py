@@ -20,6 +20,9 @@ def current_user(authorization: Optional[str] = Header(None), con=Depends(db.get
                             audience=config.NEON_ORIGIN, options={"require": ["exp", "sub", "iss", "aud"]})
     except jwt.PyJWTError:
         raise HTTPException(401, "Sign in again.")
+    # Invites, friend requests and saved places all go by email, so an address nobody has proved is theirs is worth nothing.
+    if not (claims.get("emailVerified") or claims.get("email_verified")):
+        raise HTTPException(403, "Confirm your email first: sign out, sign in again and type the code we send you.")
     u = con.execute("SELECT * FROM users WHERE id = ?", (claims["sub"],)).fetchone()
     if not u:
         email = claims["email"].lower()
@@ -34,5 +37,5 @@ def current_user(authorization: Optional[str] = Header(None), con=Depends(db.get
 
 
 def maybe_user(authorization: Optional[str] = Header(None), con=Depends(db.get_db)):
-    """The signed-in user when the request carries a token, else None. Only groups need one."""
+    """The signed-in user when the request carries a token, else None. Only trips and groups need one."""
     return current_user(authorization, con) if authorization and config.ACCOUNTS else None

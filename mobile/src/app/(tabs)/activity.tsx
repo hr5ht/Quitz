@@ -3,11 +3,11 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { Avatar, CAT_LOOK, Disc, Err, Icon, PageTitle, T, Tap, usePrintRefresh } from "@/components/ui";
-import { money, type Category } from "@/lib/api";
+import { Avatar, CARD, CAT_LOOK, Disc, Empty, Err, Icon, Loading, PageTitle, ROW, T, Tap, useRefresh } from "@/components/ui";
+import { byDay, money, type Category } from "@/lib/api";
 import { authed, type Me } from "@/lib/auth";
 import { guessCat } from "@/lib/sum";
-import { TINT, useTheme } from "@/lib/theme";
+import { deep, TINT, useTheme } from "@/lib/theme";
 
 type Item = { id: number; action: string; details: any; created_at: number; slug: string; group_name: string; kind?: "expense" | "payment" | null; category?: Category | null };
 
@@ -49,7 +49,7 @@ export default function Activity() {
   const load = useCallback(() => Promise.all([authed<Item[]>("GET", "/api/me/activity"), authed<Me>("GET", "/api/me")])
     .then(([f, m]) => { setFeed(f); setMe(m.name); setError(""); }).catch((e) => setError(e.message)), []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
-  const refresh = usePrintRefresh(load, insets.top + 8);
+  const refresh = useRefresh(load, insets.top + 8);
 
   // The change as a small mark on the badge: what it was for when added, green for money that moved, red for gone
   const look = (a: Item): [icon: (p: { color: string; size?: number }) => ReactNode, tint: string] => {
@@ -63,28 +63,25 @@ export default function Activity() {
   };
 
   return (
-    <SafeAreaView edges={["top"]} className="flex-1 bg-bg">
-      <PageTitle>Activity</PageTitle>
-      <ScrollView contentContainerClassName="pb-8" refreshControl={refresh.control}>
+    <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: deep(TINT.amber) }}>
+      <PageTitle tint={TINT.amber}>Activity</PageTitle>
+      <ScrollView className="flex-1 bg-bg" contentContainerClassName="pb-8 pt-2" refreshControl={refresh.control}>
         {!!error && <View className="px-6 pt-2"><Err>{error}</Err></View>}
-        {!feed && !error && <T className="px-6 pt-4 text-[15px] text-muted">Loading…</T>}
+        {!feed && !error && <Loading />}
         {feed?.length === 0 && (
-          <View className="mx-6 mt-4 items-center gap-2 rounded-2xl bg-surface-2 px-6 py-8">
-            <Disc icon={Icon.Bell} tint={TINT.amber} size={56} />
-            <T className="pt-2 text-[20px] font-bold">Nothing here yet</T>
-            <T className="text-center text-[15px] leading-5 text-muted">When anyone in your tabs adds, changes or settles something, it shows up here.</T>
-          </View>
+          <Empty icon={Icon.Bell} tint={TINT.amber} title="Nothing here yet" className="mt-4">When anyone you split with adds, changes or settles something, it shows up here.</Empty>
         )}
-        {feed?.map((a, i) => {
-          const day = dayOf(a.created_at), [who, verb, what] = sentence(a), [bold, rest = ""] = what.split("\u0000"), [icon, tint] = look(a);
+        {byDay(feed ?? [], dayOf).map(({ day, list }, d) => (
+          <View key={day}>
+            <T accessibilityRole="header" className={`px-6 pb-2 text-[15px] font-bold text-muted ${d ? "pt-6" : "pt-3"}`}>{day}</T>
+            <View className={CARD}>{list.map((a, i) => {
+          const [who, verb, what] = sentence(a), [bold, rest = ""] = what.split("\u0000"), [icon, tint] = look(a);
           const gone = a.action === "deleted";
           return (
-            <View key={a.id}>
-              {(!i || dayOf(feed[i - 1].created_at) !== day) && <T accessibilityRole="header" className={`px-6 pb-0.5 text-[15px] font-bold text-muted ${i ? "pt-5" : "pt-2"}`}>{day}</T>}
-              <Tap accessibilityRole="button" onPress={() => router.push(`/g/${a.slug}`)} className="min-h-[68px] flex-row items-center gap-3.5 px-6 py-2">
+              <Tap key={a.id} accessibilityRole="button" onPress={() => router.push(`/g/${a.slug}`)} className={`min-h-[72px] flex-row items-center gap-3.5 px-4 py-2.5 ${i ? ROW : ""}`}>
                 <View>
                   <Disc icon={icon} tint={tint} />
-                  {!!who && <View className="absolute -bottom-1 -right-1.5 rounded-full border-2 border-bg"><Avatar name={who} size={22} you={who === me} /></View>}
+                  {!!who && <View className="absolute -bottom-1 -right-1.5 rounded-full border-2 border-surface"><Avatar name={who} size={22} you={who === me} /></View>}
                 </View>
                 <View className="min-w-0 flex-1">
                   <T className="text-base leading-[21px]" numberOfLines={2}>
@@ -94,11 +91,12 @@ export default function Activity() {
                 </View>
                 {!!a.details.amount_paise && <T className={`text-[17px] font-semibold ${gone ? "text-muted" : ""}`} style={gone ? { textDecorationLine: "line-through", color: colors.muted } : undefined}>{money(a.details.amount_paise)}</T>}
               </Tap>
-            </View>
           );
-        })}
+            })}</View>
+          </View>
+        ))}
       </ScrollView>
-      {refresh.slipEl}
+      {refresh.drop}
     </SafeAreaView>
   );
 }

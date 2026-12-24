@@ -9,14 +9,12 @@ let data = null;
 let membersKey = "";
 let editing = null; // {id, version, paidBy, description} while editing an expense
 
-// Desktop moves Balances, Activity and your UPI ID into the top bar, and the UPI form drops down from it.
-// Phones keep them under the bill.
+// Desktop shows your UPI ID in the top bar. Phones keep it under the bill.
 const wide = matchMedia("(min-width: 1024px)");
-const tilesHome = $("tiles").parentNode; // the bill's column; on phones the tiles, budget and UPI line are its last children
+const upiHome = $("upi-line").parentNode; // the bill's column; your UPI ID is its last child on phones
 function placeTop() {
-  const share = document.querySelector('.top [data-open="share-sheet"]');
-  if (wide.matches) share.before($("tiles"), $("upi-line"));
-  else tilesHome.append($("tiles"), $("budget-card"), $("recap-card"), $("upi-line")); // phone: your budget sits just above your UPI ID
+  if (wide.matches) $("admin-tile").before($("upi-line"));
+  else upiHome.append($("upi-line"));
   if (data) renderYou();
 }
 placeTop(); wide.addEventListener("change", placeTop);
@@ -31,8 +29,20 @@ const splitType = () => document.querySelector("input[name=split]:checked").valu
 // Expenses and settle-up payments share one table; payments don't count as spending.
 const liveExpenses = () => data.expenses.filter((e) => !e.deleted && e.kind === "expense");
 // Trips: what each expense was for. No category counts as Other.
-const CATS = [["stay", "Stay", "home"], ["travel", "Travel", "car"], ["food", "Food", "fork"], ["activities", "Activities", "bike"],
-  ["shopping", "Shopping", "receipt"], ["other", "Other", "wallet"]];
+const CATS = [["stay", "Stay", "bed"], ["travel", "Travel", "train"], ["food", "Food", "fork"], ["activities", "Activities", "ticket"],
+  ["shopping", "Shopping", "bag"], ["other", "Other", "receipt"]];
+// The icon an expense gets when nobody picked a category: guessed from its words, as in the app (mobile/src/lib/sum.ts)
+const GUESS = [
+  [/\b(dinner|lunch|breakfast|brunch|food|cafe|chai|tea|coffee|pizza|snacks?|drinks?|beer|restaurant|thali|biryani|dosa|swiggy|zomato)\b/i, "food"],
+  [/\b(trains?|cabs?|taxi|autos?|rickshaw|bus|metro|flights?|fuel|petrol|diesel|toll|parking|uber|ola|travel)\b/i, "travel"],
+  [/\b(hotel|room|stay|hostel|airbnb|resort|homestay|rent)\b/i, "stay"],
+  [/\b(tickets?|movie|fort|museum|show|concert|trek|safari|entry|tour|guide)\b/i, "activities"],
+  [/\b(shopping|clothes|gifts?|souvenirs?|groceries|market|mall)\b/i, "shopping"],
+];
+function disc(e) {
+  const cat = e.category || (GUESS.find(([re]) => re.test(e.description)) || [, "other"])[1];
+  return el("span", { className: `disc ${cat}`, "aria-hidden": "true" }, icon(CATS.find((c) => c[0] === cat)[2]));
+}
 const catOf = (e) => CATS.find((c) => c[0] === (e.category || "other"));
 const payMethod = (e) => e.description.split(" · ").pop(); // payments are stored as "A paid B · Cash"
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -101,9 +111,10 @@ async function load() {
   let tab;
   try {
     await sendWaiting(slug, (w) => call("POST", `${base}/expenses`, w));
-    tab = await api("GET", base, null, await authHeaders()).catch(async (err) => {
+    const url = served?.version ? `${base}?have=${served.version}` : base; // nothing changed: the server says only that
+    tab = await api("GET", url, null, await authHeaders()).catch(async (err) => {
       if (err.status !== 401 || !signedIn()) throw err;
-      return api("GET", base, null, await authHeaders(true)); // a token gone stale early gets one fresh try
+      return api("GET", url, null, await authHeaders(true)); // a token gone stale early gets one fresh try
     });
   } catch (err) {
     noSignal = !err.status;
@@ -118,8 +129,9 @@ async function load() {
     if (data && !data.expenses.some((e) => e.waiting)) return;
     document.title = noSignal ? "No connection · quitz" : "Tab not found · quitz";
     if (!gone) {
-      $("gone-tag").textContent = noSignal ? "offline" : "error";
-      $("gone-title").textContent = noSignal ? "No connection" : "This tab didn't load";
+      const members = err.status === 401 || err.status === 403;
+      $("gone-ic").setAttribute("href", `/static/icons.svg#${members ? "lock" : "replay"}`);
+      $("gone-title").textContent = noSignal ? "No connection" : members ? "Members only" : "This tab didn't load";
       $("gone-text").textContent = noSignal ? "Open this tab once with signal and it will work without it from then on." : err.message;
     }
     $("page").hidden = true;
@@ -129,7 +141,8 @@ async function load() {
     return;
   }
   noSignal = false;
-  if (!tab.group) offline.keepTab(slug, tab); // groups are private to an account, so no copy stays behind
+  if (tab.same) tab = served;
+  else if (!tab.group) offline.keepTab(slug, tab); // groups are private to an account, so no copy stays behind
   show(tab);
 }
 
@@ -171,7 +184,8 @@ function render() {
   const left = hours >= 48 ? `${Math.round(hours / 24)} days left` : `${hours}h left`;
   $("expiry").textContent = data.group ? `Group · ${people}` : data.ended
     ? `${trip || ""}Closed · ${people} · deleted ${when(data.deletes_at)}`
-    : `${trip || ""}Open until ${when(data.expires_at)} · ${left} · ${people}`;
+    : `${trip || ""}${left} · ${people}`;
+  $("expiry").title = data.group || data.ended ? "" : `Open until ${when(data.expires_at)}`;
   $("state-dot").className = `dot${data.ended ? "" : " pos"}`;
   // Time left of the 48 hours, as a line that empties.
   // First render only: the title slides in and the expense rows arrive one by one. Polling re-renders stay still.
@@ -183,7 +197,6 @@ function render() {
   renderYou();
   renderHero();
   const full = data.members.length >= data.capacity;
-  $("tile-activity").textContent = data.activity.length || "";
   // Full: nobody new until the admin removes someone. The server refuses anyway.
   $("join-open").disabled = full;
   $("join-open").replaceChildren(icon("userplus"), full ? `This tab is full (${data.capacity} people)` : "I'm not on the list");
@@ -217,8 +230,14 @@ function renderHero() {
   }
   const total = live.reduce((a, e) => a + e.amount_paise, 0);
   const me = member(identity.me);
+  document.body.classList.toggle("owes", !!me && data.balances[me.id] < 0); // the page's colour: rose when you owe
   $("hero-sub").textContent = `${rupees(total)} spent · ${plural(live.length, "expense")}`;
   $("hero-done").hidden = true;
+  // Who you give to or get from, in words; a long list goes on in Balances
+  const mine = known() ? paymentsOf(identity.me) : [];
+  $("hero-lines").replaceChildren(...mine.slice(0, 3).map((p) => el("li", {},
+    p.from === identity.me ? `You give ${nameOf(p.to)} ` : `You get from ${nameOf(p.from)} `, el("b", { textContent: rupees(p.amount_paise) }))),
+    ...(mine.length > 3 ? [el("li", { textContent: `${mine.length - 3} more in Balances` })] : []));
   if (me) {
     const b = data.balances[me.id] || 0;
     $("hero-label").textContent = b > 0 ? "You get back" : b < 0 ? "You owe" : "You're all settled";
@@ -226,15 +245,14 @@ function renderHero() {
     countUp($("hero-amount"), Math.abs(b));
     $("my-payments").replaceChildren(...paymentsOf(me.id).map(paymentRow));
     $("settle-open").hidden = !b;
-    $("settle-sum").className = `settle-sum ${b > 0 ? "pos" : "neg"}`;
     $("settle-k").textContent = b > 0 ? "You get back" : "You owe";
     $("settle-total").textContent = rupees(Math.abs(b));
     $("settle-note").textContent = b < 0 ? "Pay each person below, by UPI or in cash."
-      : me.upi_id ? "They pay you below. You'll see it here once they do." : "They pay you below. Add your UPI ID so they can pay in one tap.";
+      : me.upi_id ? "They pay you below. Each one drops off here once they've paid." : "They pay you below. Add your UPI ID so they can pay in one tap.";
     if (!b && $("settle-sheet").open) $("settle-sheet").close(); // all paid
     if (!b) {
       $("hero-done").hidden = false;
-      $("hero-done-text").textContent = live.length ? "Nothing to pay or collect" : data.group ? "Nothing spent yet" : "Nothing spent yet. Share the link so others can join";
+      $("hero-done-text").textContent = live.length ? "Nothing to pay or collect" : data.group || data.private ? "Nothing spent yet" : "Nothing spent yet. Share the link so others can join";
     }
   } else {
     $("hero-label").textContent = "Total spent";
@@ -272,7 +290,7 @@ function renderYou() {
   }
   $("you-text").replaceChildren(me ? me.name : "Who are you?", isAdmin() ? el("span", { className: "role", textContent: data.group ? " · owner" : " · admin" }) : "");
   $("you-avatar").hidden = !me;
-  if (me) $("you-avatar").textContent = initials(me.name);
+  if (me) $("you-avatar").replaceWith(Object.assign(avatar(me.name), { id: "you-avatar" }));
   // One line everywhere (the top bar on a computer, under the bill on a phone): your ID with Edit, or a nudge with Add.
   // Either opens the UPI window.
   const saved = !!(me && me.upi_id);
@@ -388,7 +406,7 @@ function openPicker() {
     return b;
   });
   $("who-list").replaceChildren(...people);
-  showPickerStep("list", "Who are you?");
+  showPickerStep("list", "Which one is you?");
   openSheet("who-dialog");
 }
 
@@ -599,10 +617,10 @@ $("pay-save-qr").onclick = async (ev) => {
     ctx.fillRect(0, 0, W, H);
     ctx.drawImage(qr, 60, 40, 480, 480);
     ctx.textAlign = "center";
-    ctx.fillStyle = "#17150f";
+    ctx.fillStyle = "#06302f";
     ctx.font = `700 34px ${css.getPropertyValue("--display")}`;
-    ctx.fillText(fit(ctx, `Pay ${rupees(paying.amount_paise).replace(/\.00$/, "")} to ${to.name}`, W - 60), W / 2, 590);
-    ctx.fillStyle = "#6b6458";
+    ctx.fillText(fit(ctx, `Pay ${rupees(paying.amount_paise)} to ${to.name}`, W - 60), W / 2, 590);
+    ctx.fillStyle = "#566869";
     ctx.font = `400 24px ${css.getPropertyValue("--mono")}`;
     ctx.fillText(fit(ctx, to.upi_id, W - 60), W / 2, 634);
     ctx.fillText("Scan it from Photos in any UPI app", W / 2, 676);
@@ -643,14 +661,7 @@ $("pay-done").onclick = async (ev) => {
   }
 };
 
-// WhatsApp with the message written; you pick the chat there, since quitz never asks for phone numbers.
-function remindLink(p) {
-  const what = data.name.startsWith("Quick Tab") ? "on our quitz tab" : `for ${data.name}`;
-  const text = `Hi ${nameOf(p.from)}, you owe ${nameOf(p.to)} ${money(p.amount_paise)} ${what}. Settle up here: ${ORIGIN}${location.pathname}`;
-  return `https://wa.me/?text=${encodeURIComponent(text)}`;
-}
-
-// One line on your bill: who you pay (with Pay), or who pays you (with Remind).
+// One line on your bill: who you pay (with Pay), or who pays you.
 function paymentRow(p) {
   const paying = p.from === identity.me;
   const other = member(paying ? p.to : p.from);
@@ -659,9 +670,6 @@ function paymentRow(p) {
   if (paying) {
     pay = el("button", { type: "button", className: "btn tiny ink live-only", textContent: "Pay" });
     pay.onclick = () => openSettle(p);
-  } else {
-    pay = el("a", { className: "btn tiny live-only", target: "_blank", rel: "noopener", href: remindLink(p), textContent: "Remind" });
-    pay.setAttribute("aria-label", `Remind ${other.name} on WhatsApp`);
   }
   return el("li", { className: "pay-row" },
     avatar(other.name),
@@ -672,32 +680,34 @@ function paymentRow(p) {
 }
 
 function renderBalances() {
-  // the same balances as receipt lines on the desktop bill
-  // with a bar from the middle: right in green for who gets back, left in red for who owes, sized against the biggest balance
+  // A bar from the middle: right in green for who gets back, left in red for who owes, sized against the biggest balance
   const most = Math.max(1, ...data.members.map((m) => Math.abs(data.balances[m.id] || 0)));
-  $("bill-bals").replaceChildren(...data.members.map((m) => {
-    const b = data.balances[m.id] || 0, tone = b > 0 ? "pos" : b < 0 ? "neg" : "";
-    const fill = el("i", { className: tone });
+  const bar = (b) => {
+    const fill = el("i", { className: b > 0 ? "pos" : "neg" });
     fill.style.width = `${(50 * Math.abs(b)) / most}%`; // CSSOM: the CSP drops style="" attributes
-    return el("li", { className: "l" }, el("span", { className: "bal-who" }, avatar(m.name), el("span", { textContent: label(m.id) })),
-      el("span", { className: "dv", "aria-hidden": "true" }, fill),
-      el("span", { className: tone, textContent: b ? `${b > 0 ? "+" : "−"}${rupees(Math.abs(b))}` : "settled" }));
-  }));
-  $("balances").replaceChildren(...data.members.map((m) => {
+    return el("span", { className: "dv", "aria-hidden": "true" }, fill);
+  };
+  const total = liveExpenses().reduce((a, e) => a + e.amount_paise, 0), n = data.settlement.length;
+  $("balances-total").textContent = rupees(total);
+  $("balances-note").textContent = n ? `${plural(n, "payment")} and everyone's settled` : "Everyone's settled";
+  // the desktop bill has them too, a line each
+  $("bill-bals").replaceChildren(...data.members.map((m) => {
     const b = data.balances[m.id] || 0;
-    const you = m.id === identity.me;
-    const text = b > 0 ? `${you ? "get" : "gets"} back ${rupees(b)}` : b < 0 ? `${you ? "owe" : "owes"} ${rupees(-b)}` : "settled";
-    const pays = paymentsOf(m.id);
+    return el("li", { className: "l" }, el("span", { className: "bal-who" }, avatar(m.name, m.id === identity.me), el("span", { textContent: label(m.id) })), bar(b),
+      el("span", { className: b > 0 ? "pos" : b < 0 ? "neg" : "", textContent: b ? `${b > 0 ? "+" : "−"}${rupees(Math.abs(b))}` : "settled" }));
+  }));
+  // You first, then from who gets the most to who owes the most
+  const of = (m) => data.balances[m.id] || 0;
+  const people = [...data.members].sort((x, y) => (y.id === identity.me) - (x.id === identity.me) || of(y) - of(x));
+  $("balances").replaceChildren(...people.map((m) => {
+    const b = of(m), you = m.id === identity.me, who = (id) => (id === identity.me ? "you" : nameOf(id));
     return el("li", { className: "bal-row" },
-      el("div", { className: "bal-main" },
-        avatar(m.name),
-        el("span", { className: "grow", textContent: label(m.id) }),
-        el("span", { className: `amount ${b > 0 ? "pos" : b < 0 ? "neg" : ""}`, textContent: text }),
-      ),
-      pays.length ? el("ul", { className: "bal-detail" }, ...pays.map((p) => el("li", {},
-        el("span", { className: "grow", textContent: `${label(p.from)} → ${label(p.to)}` }),
-        el("span", { className: "amount", textContent: rupees(p.amount_paise) }),
-      ))) : null,
+      avatar(m.name, you),
+      el("span", { className: "grow" }, el("b", { textContent: label(m.id) }), bar(b)),
+      el("span", { className: "v" }, el("small", { textContent: b > 0 ? (you ? "get back" : "gets back") : b < 0 ? (you ? "owe" : "owes") : "" }),
+        el("strong", { className: b > 0 ? "pos" : b < 0 ? "neg" : "muted", textContent: b ? rupees(Math.abs(b)) : "Settled" })),
+      ...paymentsOf(m.id).map((p) => el("span", { className: "bal-line" },
+        el("span", { className: "grow", textContent: p.from === m.id ? `${you ? "give" : "gives"} ${who(p.to)}` : `${you ? "get" : "gets"} from ${who(p.from)}` }), rupees(p.amount_paise))),
     );
   }));
 }
@@ -710,7 +720,6 @@ $("cat-chips").replaceChildren(...CATS.map(([value, name, ic]) =>
 
 // Trips: categories in the expense form, and your own budget against your share of the spending (whoever paid).
 // The budget is personal, so it lives with who you are on this device and nobody else sees it.
-const money = (p) => rupees(p).replace(/\.00$/, "");
 // Your budget lives on your member in the database, so it's the same on every device; only you can read or set it.
 // undefined: not loaded yet. null: never asked. 0: skipped.
 let budget = { for: null, paise: undefined, loading: null, at: 0 };
@@ -748,8 +757,8 @@ function renderTrip() {
   $("budget-card").classList.toggle("empty", !budget);
   $("budget-card").classList.toggle("over", !!over);
   $("budget-edit").textContent = budget ? "Edit" : "Set";
-  $("budget-left").textContent = !budget ? "Set a trip budget" : over ? `${money(used - budget)} over` : `${money(budget - used)} left`;
-  $("budget-of").textContent = budget ? `${money(used)} / ${money(budget)}` : "";
+  $("budget-left").textContent = !budget ? "Set a trip budget" : over ? `${rupees(used - budget)} over` : `${rupees(budget - used)} left`;
+  $("budget-of").textContent = budget ? `${rupees(used)} / ${rupees(budget)}` : "";
   $("budget-fill").style.width = `${budget ? Math.min(100, (100 * used) / budget) : 0}%`; // CSSOM: the CSP drops style="" attributes
 }
 // Asked once per person, the first time they're in a trip tab. Skipping counts as an answer.
@@ -805,11 +814,6 @@ function renderExpenses() {
       known() && !data.ended ? add : null));
     return;
   }
-  const dayOf = (t) => {
-    const d = new Date(t * 1000), now = new Date();
-    const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
-    return days === 0 ? "Today" : days === 1 ? "Yesterday" : d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" });
-  };
   const rows = [];
   let day = null;
   for (const e of live) {
@@ -847,7 +851,7 @@ function expenseRow(e) {
     if (e.waiting) [sub, note, tone] = e.error ? ["Couldn't be added", "Not counted", "neg"] : ["Waiting to send", note, tone];
   }
   const row = el("button", { type: "button", className: "exp-row" },
-    payment ? el("span", { className: "tick" }, icon("check")) : avatar(nameOf(e.paid_by)),
+    payment ? el("span", { className: "disc paid", "aria-hidden": "true" }, icon("check")) : disc(e),
     el("span", { className: "grow" }, el("span", { className: "title", textContent: title }), el("span", { className: "muted", textContent: sub })),
     el("span", { className: "v" }, el("strong", { className: "amount", textContent: rupees(e.amount_paise) }), el("span", { className: tone, textContent: note })),
   );
@@ -867,7 +871,7 @@ function openExpense(e) {
       el("p", { className: "muted", textContent: `${data.trip ? `${catOf(e)[1]} · ` : ""}Paid by ${label(e.paid_by)} · ${when}` }),
       el("h3", { textContent: "Split between" }),
       el("ul", { className: "list" }, ...Object.entries(e.shares).map(([id, s]) => el("li", {},
-        avatar(nameOf(Number(id))),
+        avatar(nameOf(Number(id)), Number(id) === identity.me),
         el("span", { className: "grow", textContent: `${label(Number(id))}${e.weights[id] ? ` · ${plural(e.weights[id], "share")}` : ""}` }),
         el("span", { className: "amount", textContent: rupees(s) }),
       ))),
@@ -1094,28 +1098,32 @@ const ACTIONS = {
   group_restored: "Group restored:",
 };
 
+const dayOf = (t) => {
+  const d = new Date(t * 1000), now = new Date();
+  const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
+  return days === 0 ? "Today" : days === 1 ? "Yesterday" : d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" });
+};
+
 function renderActivity() {
-  const kindOf = (id) => (data.expenses.find((e) => e.id === id) || {}).kind;
-  // New expenses are already in the expense list, so the log keeps payments and every other change.
-  const shown = data.activity.filter((a) => !(a.action === "added" && kindOf(a.expense_id) === "expense"));
-  $("activity").replaceChildren(...shown.map((a) => {
-    const d = a.details;
-    const what = d.description ? `${d.description} (${rupees(d.amount_paise)})` : d.name || "";
+  let day;
+  $("activity").replaceChildren(...data.activity.flatMap((a) => {
+    const d = a.details, e = data.expenses.find((x) => x.id === a.expense_id), payment = e?.kind === "payment", added = a.action === "added";
     // A payment's description already says it all: "Neha paid Riya · UPI".
-    const title = a.action === "added" ? what : `${ACTIONS[a.action] || a.action} ${what}`;
+    const title = added && payment ? d.description : a.action === "created" ? ACTIONS.created : `${ACTIONS[a.action] || a.action} ${d.description || d.name || ""}`;
     let undo = null;
-    // Only the latest change to each expense can be undone; the server checks this too.
-    if (a.expense_id && data.activity.find((x) => x.expense_id === a.expense_id) === a) {
+    // Only the latest change to each expense can be undone; the server checks this too. A new expense is deleted from its own page.
+    if (a.expense_id && !(added && !payment) && data.activity.find((x) => x.expense_id === a.expense_id) === a) {
       undo = el("button", { type: "button", className: "btn tiny live-only", textContent: "Undo" });
       undo.onclick = () => act(() => call("POST", `${base}/activity/${a.id}/undo`));
     }
-    return el("li", {},
-      el("span", { className: "grow" },
-        el("span", { textContent: title }),
-        el("span", { className: "muted", textContent: new Date(a.created_at * 1000).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) }),
-      ),
-      undo,
-    );
+    const [look, ic] = payment ? ["paid", "check"] : a.action === "deleted" ? ["activities", "x"] : a.expense_id ? ["food", "pencil"] : ["stay", "user"];
+    const time = new Date(a.created_at * 1000).toLocaleString("en-IN", { hour: "numeric", minute: "2-digit" });
+    const row = el("div", { className: "act-row" },
+      added && e && !payment ? disc(e) : el("span", { className: `disc ${look}`, "aria-hidden": "true" }, icon(ic)),
+      el("span", { className: "grow" }, el("b", { textContent: title }), el("span", { className: "muted", textContent: d.amount_paise ? `${time} · ${rupees(d.amount_paise)}` : time })),
+      undo);
+    const today = dayOf(a.created_at);
+    return today === day ? [row] : [el("p", { className: "day", textContent: (day = today) }), row];
   }));
 }
 
@@ -1250,7 +1258,10 @@ $("delete-split").onclick = async () => {
 
 // ---------- share ----------
 
+$("link-text").textContent = (ORIGIN + location.pathname).replace(/^https?:\/\/(www\.)?/, "");
 $("copy-link").onclick = (ev) => copyText(ORIGIN + location.pathname, ev.currentTarget);
+$("send-link").hidden = !navigator.share;
+$("send-link").onclick = () => navigator.share({ title: document.title, url: ORIGIN + location.pathname }).catch(() => {}); // closed without sending
 
 // Shorten text with … until it fits in maxWidth.
 function fit(ctx, text, maxWidth) {
@@ -1270,7 +1281,7 @@ async function receiptCanvas(line, body) {
     const img = new Image();
     img.onload = () => done(img);
     img.onerror = () => done(null); // no logo, just the word
-    img.src = `/static/${document.documentElement.classList.contains("dark") ? "logo" : "logo-ink"}.svg`;
+    img.src = "/static/logo-ink.svg";
   });
   const total = liveExpenses().reduce((a, e) => a + e.amount_paise, 0);
   const code = location.pathname.split("/").pop(); // the tab's random ID, as in its link
@@ -1342,7 +1353,7 @@ async function receiptCanvas(line, body) {
     row("People", String(data.members.length), C.muted, C.ink);
 
     rule();
-    row("Spent", money(total), C.ink, C.ink, 17, 28);
+    row("Spent", rupees(total), C.ink, C.ink, 17, 28);
 
     rule();
     body({ C, row, rule, label });
@@ -1404,14 +1415,14 @@ $("download-png").onclick = (ev) => saveImage(ev.currentTarget, () => receiptCan
   const payments = data.expenses.filter((e) => !e.deleted && e.kind === "payment").reverse();
   label(data.settlement.length ? "SETTLE UP" : "NOBODY OWES ANYTHING");
   for (const p of data.settlement) {
-    row(`${nameOf(p.from)} pays ${nameOf(p.to)}`, money(p.amount_paise), C.ink, C.ink, 14, 23, p.from === identity.me || p.to === identity.me);
+    row(`${nameOf(p.from)} pays ${nameOf(p.to)}`, rupees(p.amount_paise), C.ink, C.ink, 14, 23, p.from === identity.me || p.to === identity.me);
   }
   // money already handed over, with how it was paid on the right
   if (!payments.length) return;
   rule();
   label("TRANSFERS");
   for (const p of payments) {
-    row(`${nameOf(p.paid_by)} paid ${nameOf(Number(Object.keys(p.shares)[0]))}`, `${money(p.amount_paise)} · ${payMethod(p)}`, C.ink, C.muted);
+    row(`${nameOf(p.paid_by)} paid ${nameOf(Number(Object.keys(p.shares)[0]))}`, `${rupees(p.amount_paise)} · ${payMethod(p)}`, C.ink, C.muted);
   }
 }));
 
@@ -1437,16 +1448,16 @@ function recapOf() {
 const recapCanvas = () => receiptCanvas("Trip recap", ({ C, row, rule, label }) => {
   const r = recapOf();
   label("WHERE IT WENT");
-  for (const [name, paise] of r.cats) row(name, `${money(paise)} · ${Math.round((100 * paise) / r.total)}%`);
+  for (const [name, paise] of r.cats) row(name, `${rupees(paise)} · ${Math.round((100 * paise) / r.total)}%`);
   rule();
   label("DAY BY DAY");
   for (const [day, paise, list] of r.days) {
-    row(day, money(paise), C.ink, C.ink, 14, 28);
-    if (r.count <= 60) for (const e of list) row(`  ${e.description} · ${nameOf(e.paid_by)}`, money(e.amount_paise), C.muted); // more than that and it's a CSV
+    row(day, rupees(paise), C.ink, C.ink, 14, 28);
+    if (r.count <= 60) for (const e of list) row(`  ${e.description} · ${nameOf(e.paid_by)}`, rupees(e.amount_paise), C.muted); // more than that and it's a CSV
   }
   rule();
   label("BIGGEST EXPENSE");
-  row(`${r.biggest.description} · ${nameOf(r.biggest.paid_by)} paid`, money(r.biggest.amount_paise));
+  row(`${r.biggest.description} · ${nameOf(r.biggest.paid_by)} paid`, rupees(r.biggest.amount_paise));
 });
 
 $("recap-card").onclick = async () => {
@@ -1503,14 +1514,16 @@ navigator.serviceWorker?.register("/sw.js").then(async () => {
   await kept.put("/g/", await fetch(location.pathname));
 }).catch(() => {}); // not over https, or switched off: everything else still works
 
-// The join code in Share: "K7M 4QX", typed on quitz.tech or in the app. Only the admin sees the switch, and the code while it's off
+// The join code in Share: "K7M 4QX", typed in the app. Only the admin sees the switch, and the code while it's off
 function renderCode() {
   const on = data.code_on && !data.ended;
-  $("code-card").hidden = !data.code || (!on && !isAdmin());
+  $("link-box").hidden = data.private; // people are added to a trip or group, so it has no link to send and no code
+  $("code-card").hidden = !data.code || data.group || !!data.trip || (!on && !isAdmin());
   if ($("code-card").hidden) return;
-  $("code-text").textContent = `${data.code.slice(0, 3)} ${data.code.slice(3)}`;
+  $("code-text").replaceChildren(...[...data.code].map((ch) => el("i", { textContent: ch })));
+  $("code-text").setAttribute("aria-label", [...data.code].join(" "));
   $("code-card").classList.toggle("off", !on);
-  $("code-sub").textContent = data.ended ? "This tab has closed" : on ? "Type it on quitz.tech or in the app" : "Switched off: only the link opens this tab";
+  $("code-sub").textContent = data.ended ? "This tab has closed" : !on ? "Switched off: only the link opens this tab" : "Type it in the app, under Join with code";
   $("copy-code").hidden = !on;
   $("code-switch-row").hidden = !isAdmin() || data.ended;
   $("code-switch").checked = data.code_on;

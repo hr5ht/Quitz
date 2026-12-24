@@ -37,7 +37,7 @@ export const newId = () => [Date.now(), Math.random(), Math.random()].map((n) =>
 // Sends what's waiting, oldest first. No reply, or one that says try later, keeps it; anything else is the server saying no.
 // True: the phone's session on a password tab has ended, so nothing goes until its password is entered again.
 const sending: Record<string, Promise<boolean> | undefined> = {};
-function sendWaiting(slug: string) {
+function sendWaiting(slug: string, headers?: Record<string, string>) {
   return (sending[slug] ??= (async () => {
     const list = await waitingIn(slug);
     if (!list.length) return false;
@@ -45,7 +45,7 @@ function sendWaiting(slug: string) {
     for (const w of list) {
       if (w.error) continue;
       try {
-        await api("POST", `/api/splits/${slug}/expenses`, w, id.token ? { "X-Member-Token": id.token } : undefined);
+        await api("POST", `/api/splits/${slug}/expenses`, w, { ...headers, ...(id.token && { "X-Member-Token": id.token }) });
         await dropWaiting(slug, w.client_id);
       } catch (err) {
         const s = err instanceof ApiError ? err.status : 0;
@@ -59,23 +59,27 @@ function sendWaiting(slug: string) {
 }
 
 // Everything waiting on this phone, in every tab. Returns the tabs that still have some.
-export async function sendAll() {
+export async function sendAll(headers: Record<string, string>) {
   const slugs: string[] = [];
   await Promise.all((await savedTabs()).map(async ({ slug }) => {
     if (!(await waitingIn(slug)).length) return;
-    await sendWaiting(slug);
+    await sendWaiting(slug, headers);
     if ((await waitingIn(slug)).length) slugs.push(slug);
   }));
   return slugs;
 }
 
+// The last answer for each tab since the app opened: when nothing changed, the server says only that.
+const seen: Record<string, Tab> = {};
+
 // A tab from the server, or this phone's last copy when there's no signal (offline: true). What's waiting goes up first
 // and is counted in. Gone for good: the phone forgets it, unless expenses added offline never made it.
 export async function openTab(slug: string, headers?: Record<string, string>): Promise<Tab> {
-  const signedOut = await sendWaiting(slug);
+  const signedOut = await sendWaiting(slug, headers);
   try {
-    const tab = await api<Tab>("GET", `/api/splits/${slug}`, undefined, headers);
-    if (!tab.group) await AsyncStorage.setItem(tabKey(slug), JSON.stringify(tab)).catch(() => {}); // groups stay on the account
+    const had = seen[slug], got = await api<Tab & { same?: true }>("GET", `/api/splits/${slug}${had?.version ? `?have=${had.version}` : ""}`, undefined, headers);
+    const tab = got.same ? had : (seen[slug] = got);
+    if (!tab.group && !got.same) await AsyncStorage.setItem(tabKey(slug), JSON.stringify(tab)).catch(() => {}); // groups stay on the account
     return { ...withWaiting(tab, await waitingIn(slug)), signedOut };
   } catch (err) {
     const status = err instanceof ApiError ? err.status : 0, gone = status === 404;
@@ -85,5 +89,12 @@ export async function openTab(slug: string, headers?: Record<string, string>): P
     }
     if (gone) await forgetTab(slug);
     throw err;
+  }
+}
+
+// Signing out: the next account on this phone mustn't find your trips. One with unsent expenses stays, or they'd be lost.
+export async function forgetPrivate() {
+  for (const { slug } of await savedTabs()) {
+    if ((await read<Tab>(tabKey(slug)))?.private && !(await waitingIn(slug)).length) await forgetTab(slug);
   }
 }

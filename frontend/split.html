@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
-  <meta name="theme-color" content="#f5f0e6">
-  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#06302f">
+  <meta name="color-scheme" content="light">
   <title>quitz</title>
   <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
   <script src="/static/theme.js"></script>
-  <link rel="preload" href="/static/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/figtree-800.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/app.css">
   <link rel="stylesheet" href="/static/tab.css">
   <script src="/static/common.js" defer></script>
@@ -18,19 +18,18 @@
   <script src="/static/offline.js" defer></script>
   <script src="/static/split.js" defer></script>
 </head>
-<body>
+<body class="tab-body">
 <header class="top">
   <a href="/" class="icon-btn" aria-label="Home"><svg class="i"><use href="/static/icons.svg#chevleft"/></svg></a>
   <div class="row end">
-    <button type="button" class="theme-toggle" aria-label="Dark theme" aria-pressed="false"><svg class="i i-moon" aria-hidden="true"><use href="/static/icons.svg#moon"/></svg><svg class="i i-sun" aria-hidden="true"><use href="/static/icons.svg#sun"/></svg></button>
-    <button type="button" class="icon-btn" data-open="share-sheet" aria-label="Share"><svg class="i"><use href="/static/icons.svg#share"/></svg></button>
+    
     <button type="button" class="icon-btn shield live-only" id="admin-tile" data-open="admin-sheet" hidden><svg class="i"><use href="/static/icons.svg#shield"/></svg><span class="sr" id="admin-label">Admin</span></button>
     <button type="button" id="switch" class="you-pill"><span class="avatar" id="you-avatar" hidden></span><span class="grow" id="you-text">…</span><svg class="i sm"><use href="/static/icons.svg#chevdown"/></svg></button>
   </div>
 </header>
 
 <main class="page" id="gone" hidden>
-  <div class="head"><span class="tag" id="gone-tag">not found</span><h1 id="gone-title">This tab is gone</h1>
+  <div class="head"><span class="disc stay" aria-hidden="true"><svg class="i"><use id="gone-ic" href="/static/icons.svg#clock"/></svg></span><h1 id="gone-title">This tab is gone</h1>
     <p class="muted" id="gone-text">Tabs are deleted a day after they close, or the link is wrong. Ask whoever shared it for a fresh one.</p>
     <p class="muted" id="gone-group" hidden>If it's a group, sign in with the account it was shared with.</p></div>
   <div class="stack"><a class="btn ink" href="/new">Open a tab</a><a class="btn" href="/login" id="gone-signin">Sign in</a><a class="btn ghost" href="/">Go home</a></div>
@@ -56,18 +55,22 @@
    <div class="col">
     <section class="bill rcpt">
       <div class="rcpt-feed"><div class="paper">
+       <div class="stand">
         <p class="hero-label"><span class="dot" id="hero-dot"></span><span id="hero-label"></span></p>
         <p class="hero-amount num" id="hero-amount" data-paise="1"></p>
-        <button type="button" class="btn ink settle-btn live-only" id="settle-open" data-open="settle-sheet" hidden>Settle up<svg class="i sm"><use href="/static/icons.svg#arrow"/></svg></button>
         <p class="done" id="hero-done" hidden><svg class="i sm"><use href="/static/icons.svg#check"/></svg><span id="hero-done-text"></span></p>
-        <ul class="bill-bals" id="bill-bals" aria-label="Everyone's balance"></ul>
+        <ul class="hero-lines" id="hero-lines"></ul>
         <p class="bill-total" id="hero-sub"></p>
+       </div>
+        <ul class="bill-bals" id="bill-bals" aria-label="Everyone's balance"></ul>
       </div></div>
     </section>
 
-    <div class="list" id="tiles">
-      <button type="button" class="menu-row" data-open="balances-sheet"><span class="sq-ic"><svg class="i"><use href="/static/icons.svg#chart"/></svg></span><span class="grow"><b>Balances</b><span>Who owes whom</span></span><svg class="i sm"><use href="/static/icons.svg#chev"/></svg></button>
-      <button type="button" class="menu-row" data-open="activity-sheet"><span class="sq-ic"><svg class="i"><use href="/static/icons.svg#history"/></svg></span><span class="grow"><b>Activity</b><span>Every change in this tab</span></span><span class="count" id="tile-activity"></span><svg class="i sm"><use href="/static/icons.svg#chev"/></svg></button>
+    <div class="tiles" id="tiles">
+      <button type="button" class="tile live-only" id="settle-open" hidden data-open="settle-sheet"><span class="tile-ic"><svg class="i"><use href="/static/icons.svg#rupee"/></svg></span>Settle up</button>
+      <button type="button" class="tile" data-open="balances-sheet"><span class="tile-ic"><svg class="i"><use href="/static/icons.svg#chart"/></svg></span>Balances</button>
+      <button type="button" class="tile" data-open="activity-sheet"><span class="tile-ic"><svg class="i"><use href="/static/icons.svg#history"/></svg></span>Activity</button>
+      <button type="button" class="tile" data-open="share-sheet"><span class="tile-ic"><svg class="i"><use href="/static/icons.svg#share"/></svg></span>Share</button>
     </div>
 
     <!-- Trips: your own budget against your share of the spending. Only on this device, so only you see it. The bar fills as you spend -->
@@ -151,57 +154,58 @@
   </form>
 </dialog>
 
-<!-- Settle up: who you pay (each with Pay) or who pays you, and how much -->
-<dialog class="sheet" id="settle-sheet" aria-labelledby="settle-title">
-  <div class="grip"></div>
-  <div class="sheet-head"><h2 id="settle-title">Settle up</h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
-  <div class="sheet-body">
-    <div class="settle-sum" id="settle-sum"><span class="k" id="settle-k"></span><b class="num" id="settle-total"></b><span id="settle-note"></span></div>
-    <ul class="pays" id="my-payments"></ul>
+<!-- Settle up, Balances and Activity are whole screens, as in the app: a coloured torn top, then cards -->
+<dialog class="sheet screen" id="settle-sheet" aria-labelledby="settle-title">
+  <div class="screen-top">
+    <div class="screen-bar"><button type="button" class="icon-btn" data-close aria-label="Back"><svg class="i"><use href="/static/icons.svg#chevleft"/></svg></button><h2 id="settle-title">Settle up</h2></div>
+    <p id="settle-k"></p><b class="screen-num" id="settle-total"></b><p id="settle-note"></p>
   </div>
+  <div class="sheet-body"><ul class="rows" id="my-payments"></ul></div>
 </dialog>
 
-<dialog class="sheet" id="balances-sheet">
-  <div class="grip"></div>
-  <div class="sheet-head"><h2>Balances</h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
-  <div class="sheet-body">
-    <p class="muted small-text">Debts are simplified, so each line is one real payment.</p>
-    <ul class="list rows" id="balances"></ul>
+<dialog class="sheet screen" id="balances-sheet" aria-labelledby="balances-title">
+  <div class="screen-top">
+    <div class="screen-bar"><button type="button" class="icon-btn" data-close aria-label="Back"><svg class="i"><use href="/static/icons.svg#chevleft"/></svg></button><h2 id="balances-title">Balances</h2></div>
+    <p>Total spent</p><b class="screen-num" id="balances-total"></b><p id="balances-note"></p>
   </div>
+  <div class="sheet-body"><ul class="rows" id="balances"></ul></div>
 </dialog>
 
-<dialog class="sheet" id="share-sheet">
-  <div class="grip"></div>
-  <div class="sheet-head"><h2>Share</h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
-  <div class="sheet-body menu">
-    <!-- The join code: typed on quitz.tech or in the app instead of opening the link. The admin can switch it off -->
-    <div class="code-card" id="code-card" hidden>
-      <span class="k">Join code</span>
-      <b class="code-big" id="code-text"></b>
-      <span class="code-sub" id="code-sub"></span>
-      <button type="button" class="btn tiny" id="copy-code">Copy</button>
-      <label class="code-switch" id="code-switch-row" hidden><input type="checkbox" role="switch" id="code-switch"><span>Let people join with the code</span></label>
+<dialog class="sheet screen" id="activity-sheet" aria-labelledby="activity-title">
+  <div class="screen-top">
+    <div class="screen-bar"><button type="button" class="icon-btn" data-close aria-label="Back"><svg class="i"><use href="/static/icons.svg#chevleft"/></svg></button><h2 id="activity-title">Activity</h2></div>
+  </div>
+  <div class="sheet-body"><div id="activity"></div></div>
+</dialog>
+
+<dialog class="sheet" id="share-sheet" aria-labelledby="share-title">
+  <div class="sheet-head"><h2 id="share-title">Share</h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
+  <div class="sheet-body">
+    <div class="stack" id="link-box">
+      <div class="link-row"><svg class="i"><use href="/static/icons.svg#link"/></svg><span class="grow" id="link-text"></span><button type="button" class="btn tiny" id="copy-link">Copy</button></div>
+      <button type="button" class="btn ink" id="send-link" hidden><svg class="i"><use href="/static/icons.svg#share"/></svg>Send the link</button>
     </div>
-    <button type="button" class="choice" id="copy-link"><span class="sq-ic"><svg class="i"><use href="/static/icons.svg#link"/></svg></span><span class="grow">Copy link to this tab<span>For the group chat</span></span></button>
-    <button type="button" class="choice" id="download-png"><span class="sq-ic"><svg class="i"><use href="/static/icons.svg#image"/></svg></span><span class="grow">Save summary image<span>Balances and payments on one receipt</span></span></button>
-    <button type="button" class="choice" id="download-csv"><span class="sq-ic"><svg class="i"><use href="/static/icons.svg#file"/></svg></span><span class="grow">Download expenses<span>A CSV with everyone's share</span></span></button>
+    <!-- The join code: typed in the app instead of opening the link. The admin can switch it off -->
+    <div class="code-card" id="code-card" hidden>
+      <span class="grow"><b class="w5">Join code</b><span class="code-sub" id="code-sub"></span></span>
+      <button type="button" class="btn tiny" id="copy-code">Copy</button>
+      <b class="code-big" id="code-text" role="img"></b>
+      <label class="code-switch" id="code-switch-row" hidden><span class="grow">Let people join with the code</span><input class="toggle" type="checkbox" role="switch" id="code-switch"></label>
+    </div>
+    <div class="saves">
+      <button type="button" class="save" id="download-png"><span class="disc food"><svg class="i"><use href="/static/icons.svg#image"/></svg></span><b>Save image</b><span>Everything on one receipt</span></button>
+      <button type="button" class="save" id="download-csv"><span class="disc stay"><svg class="i"><use href="/static/icons.svg#file"/></svg></span><b>Download CSV</b><span>Every expense, for a spreadsheet</span></button>
+    </div>
   </div>
 </dialog>
 
 <dialog class="sheet" id="recap-sheet" aria-labelledby="recap-title">
-  <div class="grip"></div>
   <div class="sheet-head"><h2 id="recap-title">Trip recap</h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
   <div class="sheet-body" id="recap-body"></div>
   <div class="sheet-foot"><button type="button" class="btn ink" id="recap-save">Save image</button></div>
 </dialog>
-<dialog class="sheet" id="activity-sheet">
-  <div class="grip"></div>
-  <div class="sheet-head"><h2>Activity</h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
-  <div class="sheet-body"><ul class="list rows" id="activity"></ul></div>
-</dialog>
 
 <dialog class="sheet" id="admin-sheet">
-  <div class="grip"></div>
   <div class="sheet-head"><h2 id="admin-title">Admin</h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
   <div class="sheet-body">
     <form id="rename-form" class="stack" hidden>
@@ -221,7 +225,6 @@
 </dialog>
 
 <dialog class="sheet" id="expense-sheet">
-  <div class="grip"></div>
   <div class="sheet-head"><h2 id="exp-title"></h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
   <div class="sheet-body" id="exp-detail"></div>
   <div class="sheet-foot live-only" id="exp-foot">
@@ -255,7 +258,6 @@
 
 <dialog class="sheet" id="form-sheet">
   <form id="expense-form" class="sheet-form">
-    <div class="grip"></div>
     <div class="sheet-head"><h2 id="form-title">Add expense</h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
     <div class="sheet-body">
       <p class="muted small-text" id="form-payer"></p>
@@ -281,7 +283,7 @@
 </dialog>
 
 <dialog class="sheet full fullscreen" id="who-dialog">
-  <div class="sheet-head"><h2 id="who-title" tabindex="-1" autofocus>Who are you?</h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
+  <div class="sheet-head"><h2 id="who-title" tabindex="-1" autofocus>Which one is you?</h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
   <div class="sheet-body">
     <p class="muted" id="who-sub"></p>
     <div id="who-list" class="list"></div>
@@ -312,14 +314,12 @@
 </dialog>
 
 <dialog class="sheet" id="confirm-sheet">
-  <div class="grip"></div>
   <div class="sheet-head"><h2 id="confirm-title"></h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
   <div class="sheet-body"><p class="muted" id="confirm-text"></p></div>
   <div class="sheet-foot"><button type="button" class="btn" data-close>Cancel</button><button type="button" id="confirm-ok" class="btn danger"></button></div>
 </dialog>
 
 <dialog class="sheet" id="pay-sheet">
-  <div class="grip"></div>
   <div class="sheet-head"><h2 id="pay-title"></h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
   <div class="sheet-body">
     <div id="pay-choose" class="stack">
@@ -353,7 +353,6 @@
 
 <!-- iPhone only: iOS has no UPI app chooser like Android, so Pay now asks here. -->
 <dialog class="sheet" id="app-sheet">
-  <div class="grip"></div>
   <div class="sheet-head"><h2>Choose your app</h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
   <div class="sheet-body"><div class="stack">
     <p class="muted">Pick one that's on this phone. Not listed? Save the QR and scan it from Photos.</p>

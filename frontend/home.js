@@ -14,23 +14,20 @@ function savedSlugs() {
 const listNames = (names) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} +${names.length - 3}` : names.join(", "));
 const hoursLeft = (t) => Math.max(0, Math.round((t - Date.now() / 1000) / 3600));
 
-// One group or tab: an icon, the name in serif, a tag and who's in it, and where you stand on the right.
-function row({ slug, name, group, ended, hours, people, balance }) {
-  const tag = group
-    ? el("span", { className: `tag${ended ? "" : " live"}`, textContent: ended ? "deleted" : "group" })
-    : el("span", { className: `tag${ended ? "" : " live"}`, textContent: ended ? "closed" : hours >= 48 ? `${Math.round(hours / 24)}d left` : `${hours}h left` });
-  const stand = balance == null ? null : el("span", { className: "stand" },
-    balance ? el("small", { textContent: balance > 0 ? "You get back" : "You owe" }) : null,
-    el("b", { className: balance > 0 ? "pos" : balance < 0 ? "neg" : "settled", textContent: balance ? rupees(Math.abs(balance)) : "Settled" }));
+// One group or tab, as a card: a coloured, torn-off top with its name and time left, then where you stand and who's in it.
+function row({ slug, name, group, ended, hours, people, members, balance }) {
+  const left = group ? (ended ? "deleted" : "group") : ended ? "closed" : hours >= 48 ? `${Math.round(hours / 24)} days left` : `${hours}h left`;
+  const stand = el("span", { className: "stand" },
+    el("small", { textContent: balance == null ? "Not picked yet" : balance > 0 ? "You get back" : balance < 0 ? "You owe" : "You're all settled" }),
+    el("b", { className: balance > 0 ? "pos" : balance < 0 ? "neg" : "", textContent: balance == null ? "Who are you?" : rupees(Math.abs(balance)) }));
   return el("a", { className: `item${ended ? " closed" : ""}`, href: `/g/${slug}` },
-    el("span", { className: "round-ic" }, icon(group ? "users" : "receipt")),
-    el("span", { className: "grow" }, el("span", { className: "name", textContent: name }), el("span", { className: "sub" }, tag, el("span", { textContent: people }))),
-    stand);
+    el("span", { className: `item-top ${tint(slug)}` }, el("span", { className: "name", textContent: name }), el("span", { className: "sub", textContent: people }), el("span", { className: "left", textContent: left })),
+    el("span", { className: "item-body" }, stand, el("span", { className: "faces", "aria-hidden": "true" }, ...members.slice(0, 3).map((n) => avatar(n)), ...(members.length > 3 ? [el("span", { className: "avatar more", textContent: `+${members.length - 3}` })] : []))));
 }
 
 function show(rows, empty, box = "list", count = "n-list") {
   $(count).textContent = rows.length || "";
-  $(box).replaceChildren(rows.length ? el("div", { className: "list" }, ...rows) : el("div", { className: "empty" },
+  $(box).replaceChildren(rows.length ? el("div", { className: "cards" }, ...rows, ...(document.body.classList.contains("landing") ? [el("a", { className: "item new", href: "/new" }, icon("plus"), "Open another tab")] : [])) : el("div", { className: "empty" },
     el("span", { className: "sq-ic" }, icon("receipt")), el("h3", { textContent: empty[0] }), el("p", { textContent: empty[1] })));
 }
 
@@ -48,7 +45,7 @@ async function localTabs() {
   return tabs.map(({ slug, t }) => {
     const me = t.members.find((m) => m.id === loadIdentity(slug).me);
     return row({ slug, name: t.name, ended: t.ended, hours: hoursLeft(t.expires_at),
-      people: me ? `${me.name}${me.id === t.admin_id ? " · admin" : ""}` : "Pick your name",
+      members: t.members.map((m) => m.name), people: me ? `You're ${me.name}${me.id === t.admin_id ? " · admin" : ""}` : "Pick your name",
       balance: me ? t.balances[me.id] || 0 : null });
   });
 }
@@ -78,14 +75,14 @@ let friendList = []; // for New group
 async function loadAccount() {
   $("list-title").textContent = "Tabs";
   const [groups, tabs] = await Promise.all([authed("GET", "/api/groups"), accountTabs()]);
-  const g = groups.map((g) => row({ slug: g.slug, name: g.name, group: true, ended: g.ended, people: `${listNames(g.members)} · ${rupees(g.spent)}`, balance: g.balance }));
-  const t = tabs.map((t) => row({ slug: t.slug, name: t.name, ended: t.ended, hours: hoursLeft(t.expires_at), people: `${listNames(t.members)} · ${rupees(t.spent)}`, balance: t.balance }));
+  const g = groups.map((g) => row({ slug: g.slug, name: g.name, group: true, ended: g.ended, members: g.members, people: `${listNames(g.members)} · ${rupees(g.spent)}`, balance: g.balance }));
+  const t = tabs.map((t) => row({ slug: t.slug, name: t.name, ended: t.ended, hours: hoursLeft(t.expires_at), members: t.members, people: `${listNames(t.members)} · ${rupees(t.spent)}`, balance: t.balance }));
   const none = !g.length && !t.length;
   $("groups-sec").hidden = !g.length;
   show(g, [], "groups", "n-groups");
   $("list-title").hidden = none;
   show(t, none ? ["Nothing to split yet", "Tap + to open a tab or start a group. They're kept on your account, on every device."]
-    : ["No tabs open", "Tap + to open one for a trip or a dinner."]);
+    : ["No tabs open", "Tap + to open one for a dinner or a night out."]);
   friendList = (await authed("GET", "/api/friends")).friends;
 }
 
@@ -237,6 +234,7 @@ if ($("code-join")) {
   // The app sends people here with ?code= when the bot check is needed, since it can't show one itself
   const pre = new URLSearchParams(location.search).get("code");
   if (pre) {
+    $("code-join").hidden = false;
     $("join-code").value = pre.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 6);
     $("code-join").requestSubmit();
   }

@@ -78,7 +78,7 @@ function preview() {
 }
 $("my-name").oninput = $("trip-name").oninput = preview;
 
-// Trip or quick tab: asked first, unless the link says which (/new?kind=trip).
+// Trip or quick tab: asked first, unless the link says which (/new?kind=trip). Trips need an account, so without one it's a quick tab.
 let kind = null;
 const isTrip = () => kind === "trip";
 function setKind(k) {
@@ -172,7 +172,8 @@ $("my-name").value = new URLSearchParams(location.search).get("name") || ""; // 
 showProtect();
 setSize(MIN);
 const asked = new URLSearchParams(location.search).get("kind");
-setKind(["trip", "quick"].includes(asked) ? asked : null);
+$("kind-back").hidden = !signedIn();
+setKind(!signedIn() ? "quick" : ["trip", "quick"].includes(asked) ? asked : null);
 
 $("create").onsubmit = async (e) => {
   e.preventDefault();

@@ -2,10 +2,11 @@ import os
 import time
 from collections import defaultdict, deque
 
+from .. import db
 from ..utils import now
 
 
-# ponytail: in-memory per-process limiter, move to Redis/DB if running more than one instance
+# shortcut: counted in each server's memory, so only good for slowing a flood of writes; anything guessable uses limited()
 HITS = defaultdict(deque)
 
 
@@ -36,6 +37,15 @@ def limited(con, key, limit, window):
         (key, t, t - window, t - window, t)).fetchone()["hits"]
     con.commit()
     return hits > limit
+
+
+def limited_by_ip(kind, ip, limit, window):
+    """limited() for the middleware, which has no connection of its own."""
+    con = db.connect()
+    try:
+        return limited(con, f"{kind}:{ip}", limit, window)
+    finally:
+        con.close()
 
 
 def peek(con, key, window):

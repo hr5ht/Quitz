@@ -1,13 +1,14 @@
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from . import db
 from .api.routes import auth, cron, friends, groups, me, pages, splits
 from .core.config import ACCOUNTS, AUTH_LIMIT, CREATE_LIMIT, STATIC, WRITE_LIMIT
-from .core.rate_limit import client_ip, rate_limited
+from .core.rate_limit import client_ip, limited_by_ip, rate_limited
 
-db.init()  # runs once per cold start on Vercel
+db.init()  # one quick look on Vercel, where the build has already updated the database
 app = FastAPI(docs_url=None, redoc_url=None)
 # With accounts off, their pages go home and their API answers 503; quick tabs are all that's left.
 ACCOUNT_PAGES = ("/login", "/profile", "/friends", "/activity", "/dashboard",
@@ -28,7 +29,8 @@ async def security_headers(request, call_next):
     elif request.method != "GET" and path.startswith(("/api/", "/auth/")):
         creating = request.method == "POST" and path in ("/api/splits", "/api/demo")
         kind, limit = ("auth", AUTH_LIMIT) if path.startswith("/auth/") else ("create", CREATE_LIMIT) if creating else ("write", WRITE_LIMIT)
-        if rate_limited((kind, ip), *limit):
+        # Sign-ins and new tabs are counted in the database, across every server. Other writes only in this one's memory
+        if rate_limited((kind, ip), *limit) if kind == "write" else await run_in_threadpool(limited_by_ip, kind, ip, *limit):
             resp = JSONResponse({"detail": "Too many requests. Wait a bit and try again."}, status_code=429)
         else:
             resp = await call_next(request)

@@ -3,7 +3,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useSyncExternalStore } from "react";
 import { api, ApiError, BASE, forgetTab, loadIdentity, savedTabs, saveIdentity, type Identity } from "@/lib/api";
-import { openTab, sendAll } from "@/lib/offline";
+import { forgetPrivate, openTab, sendAll } from "@/lib/offline";
 
 const FLAG = "quicktab:signed-in"; // only for which screens to show; the session itself is the cookie
 const JAR = "quicktab:session";
@@ -70,14 +70,33 @@ export function useSignedIn() {
   return useSyncExternalStore(watch, () => flag);
 }
 
+type Entered = { token?: string | null; user?: { emailVerified?: boolean } } | null;
+// True: you're in. False: the email has to be confirmed first, and a code is on its way to it.
+async function enter(email: string, r: Entered, sent: boolean) {
+  if (r?.user && r.user.emailVerified !== false) { await setFlag(true); return true; }
+  if (!sent) await sendCode(email);
+  return false;
+}
+
 export async function signIn(email: string, password: string) {
-  await authApi("POST", "sign-in/email", { email, password });
-  await setFlag(true);
+  return enter(email, await authApi<Entered>("POST", "sign-in/email", { email, password }).catch((err: ApiError) => {
+    if (err.status === 403 && /verif/i.test(err.message)) return null; // Neon's "Email not verified"
+    throw err;
+  }), false);
 }
 
 export async function signUp(name: string, email: string, password: string) {
-  await authApi("POST", "sign-up/email", { name, email, password });
-  await setFlag(true);
+  const r = await authApi<Entered>("POST", "sign-up/email", { name, email, password });
+  return enter(email, r, !r?.token); // no session yet: Neon has sent the code itself
+}
+
+export const sendCode = (email: string) => authApi("POST", "send-verification-email", { email, callbackURL: BASE });
+
+export async function confirmEmail(email: string, code: string, password: string) {
+  await authApi("POST", "email-otp/verify-email", { email, otp: code }).catch((err: ApiError) => {
+    throw err.status >= 400 && err.status < 500 && err.status !== 429 ? new ApiError("That code is wrong or too old. Check it, or send a new one.", err.status) : err;
+  });
+  await signIn(email, password);
 }
 
 export async function forgotPassword(email: string) {
@@ -92,6 +111,7 @@ async function forget() {
 }
 
 export async function signOut() {
+  await forgetPrivate();
   await authApi("POST", "sign-out", {}).catch(() => {}); // offline: the phone forgets you anyway
   await forget();
 }
@@ -101,6 +121,7 @@ export async function deleteAccount(password: string) {
   await authToken(true); // the session ends with the login, so take the token for our own delete first
   await authApi("POST", "delete-user", { password });
   await authed("DELETE", "/api/me");
+  await forgetPrivate();
   await forget();
 }
 
@@ -132,7 +153,7 @@ export async function authed<T = any>(method: string, path: string, body?: unkno
   }
 }
 
-// Signed in, a tab or group is read as you: groups need it, tabs don't mind.
+// Signed in, everything is read as you: trips and groups need it, tabs don't mind.
 export async function accountHeaders(): Promise<Record<string, string>> {
   const t = (await isSignedIn()) && (await authToken(false).catch(() => null)); // no signal: the tab opens from its last copy
   return t ? { Authorization: `Bearer ${t}` } : {};
@@ -149,20 +170,20 @@ export type Listed = {
   admin?: boolean; // you opened it, so you can delete it. Not known without signal
   waiting?: boolean; // expenses still on this phone
 };
-// Gone from Home. Yours is deleted for everyone; someone else's only leaves your list (a group: you leave it).
+// Gone from Home. Yours is deleted for everyone; someone else's only leaves your list (a trip or group: you leave it).
 export async function dropTab(t: Listed) {
   const url = `/api/splits/${t.slug}`;
   if (t.admin) await authed("DELETE", url, undefined, t.admin_token ? { "X-Admin-Token": t.admin_token } : {});
-  else if (t.kind === "group") await authed("POST", `/api/groups/${t.slug}/leave`);
+  else if (t.kind === "group" || t.trip) await authed("POST", `/api/groups/${t.slug}/leave`);
   else await authed("DELETE", `${url}/claim`);
   await forgetTab(t.slug); // or this phone would put it back on the list
 }
 const hoursLeft = (t: number) => Math.max(0, Math.round((t - Date.now() / 1000) / 3600));
 
 // Signed in, Home is your account's: your groups and your tabs. Tabs this phone opened before you signed in join it
-// first, and tabs opened elsewhere teach this phone who you are in them.
+// first, and trips opened elsewhere teach this phone who you are in them.
 export async function myList(): Promise<Listed[]> {
-  const waiting = new Set(await sendAll()); // added without signal: sent now, so the balances below count them
+  const waiting = new Set(await sendAll(await accountHeaders())); // added without signal: sent now, so the balances below count them
   const [groups, first] = await Promise.all([authed<Listed[]>("GET", "/api/groups"), authed<Listed[]>("GET", "/api/tabs")]);
   let tabs = first;
   const linked = new Set(tabs.map((t) => t.slug));
@@ -172,6 +193,7 @@ export async function myList(): Promise<Listed[]> {
     tabs = await authed<Listed[]>("GET", "/api/tabs");
   }
   for (const t of tabs) {
+    if (!t.trip && !t.token) continue; // a quick tab isn't tied to accounts: each phone asks which one is you
     if ((await loadIdentity(t.slug)).me !== t.me) await saveIdentity(t.slug, { me: t.me, token: t.token, adminToken: t.admin_token });
   }
   return [...groups.map((g) => ({ ...g, kind: "group" as const })), ...tabs.map((t) => ({ ...t, kind: "tab" as const, hours: hoursLeft(t.expires_at!), waiting: waiting.has(t.slug) }))];

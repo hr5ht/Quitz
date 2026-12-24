@@ -20,10 +20,12 @@ export type Tab = {
   name: string; expires_at: number; deletes_at: number; ended: boolean; admin_id: number; protected: boolean;
   admin_login: boolean; open_admin: boolean; capacity: number; members: Member[]; expenses: Expense[];
   balances: Record<string, number>; settlement: Payment[]; activity: Activity[];
-  group?: boolean; me?: number | null; // groups know you from your account
+  group?: boolean; me?: number | null; // me: who your account is here
+  private?: boolean; // a group or trip only its members' accounts can open
   trip?: { starts_on: string; ends_on: string } | null; // set: a trip, open until a week after its last day
-  code?: string | null; code_on?: boolean; // the 6-character join code, and whether the admin left it on
+  code?: string | null; code_on?: boolean; // a quick tab's 6-character join code, and whether the admin left it on
   created_at?: number; // unix seconds
+  version?: string; // changes whenever anything here does
   offline?: boolean; // this phone's last copy: no signal
   signedOut?: boolean; // expenses are waiting, but the password has to be entered again first
 };
@@ -77,6 +79,8 @@ export function toPaise(str: string) {
 }
 
 export const plainAmount = (paise: number) => `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, "0")}`;
+// Only a quick tab has a link and a code to send. People are added to a trip or group.
+export const hasLink = (t: Tab) => !t.group && !t.trip;
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export const UPI_HINT = "That doesn't look like a UPI ID (name@bank).";
 
@@ -117,7 +121,8 @@ export const slugFrom = (v: string) => v.trim().split("/g/").pop()!.split(/[?#/\
 // ---------- tabs saved on this phone ----------
 // Who you are in each tab lives here, so the link never has to be kept: {me, token, adminToken} per slug.
 
-export type Identity = { me?: number; token?: string | null; adminToken?: string | null };
+// picked: chosen on "Which one is you?". A quick tab trusts only that, not a name saved when the tab was made or by an account.
+export type Identity = { me?: number; token?: string | null; adminToken?: string | null; picked?: boolean };
 type Saved = Record<string, Identity & { addedAt: number }>;
 const KEY = "quicktab:tabs";
 
@@ -151,4 +156,15 @@ export async function forgetTab(slug: string) {
   delete all[slug];
   await AsyncStorage.setItem(KEY, JSON.stringify(all));
   await AsyncStorage.multiRemove([`quicktab:tab:${slug}`, `quicktab:queue:${slug}`]); // its copy for no signal (offline.ts)
+}
+
+// A list with the newest first, a group for each day
+export function byDay<X extends { created_at: number }>(list: X[], dayOf: (t: number) => string) {
+  const days: { day: string; list: X[] }[] = [];
+  for (const x of list) {
+    const day = dayOf(x.created_at);
+    if (days.at(-1)?.day === day) days.at(-1)!.list.push(x);
+    else days.push({ day, list: [x] });
+  }
+  return days;
 }

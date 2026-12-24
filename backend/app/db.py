@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS splits (
     expires_at BIGINT NOT NULL,  -- end of the open phase, then read-only for a day, then deleted
     created_at BIGINT NOT NULL,
     capacity INTEGER,  -- most members allowed, the headcount given at creation. NULL is the default 50
-    owner_user_id TEXT,  -- set: a group, private to its signed-in members and never expiring. Unset: a tab
+    owner_user_id TEXT,  -- set: private to its signed-in members. With ends_on a trip, without a group, which never expires
     starts_on TEXT,  -- trips: first and last day, YYYY-MM-DD. ends_on set means it's a trip
     ends_on TEXT
 );
@@ -93,9 +93,46 @@ CREATE TABLE IF NOT EXISTS stats (
 # Columns added after launch, for databases created before them.
 NEW_COLUMNS = {"splits": [("capacity", "INTEGER"), ("owner_user_id", "TEXT"), ("starts_on", "TEXT"), ("ends_on", "TEXT"), ("code", "TEXT"), ("code_off", "INTEGER")],
            "expenses": [("category", "TEXT"), ("client_id", "TEXT")], "shares": [("weight", "INTEGER")], "members": [("pw_hash", "TEXT"), ("user_id", "TEXT"), ("invite_email", "TEXT"), ("budget_paise", "INTEGER")]}
-# After NEW_COLUMNS, since they can index a column an older database only just got.
-INDEXES = ["CREATE INDEX IF NOT EXISTS members_user ON members (user_id)", "CREATE UNIQUE INDEX IF NOT EXISTS splits_code ON splits (code)",
-           "CREATE UNIQUE INDEX IF NOT EXISTS expenses_client ON expenses (split_id, client_id)"]
+
+
+def tables(con):
+    """Everything from before migrations were numbered. Changes nothing in a database that already has it."""
+    for statement in SCHEMA.format(pk="SERIAL PRIMARY KEY" if DATABASE_URL else "INTEGER PRIMARY KEY").split(";"):
+        if statement.strip():
+            con.execute(statement)
+    for table, cols in NEW_COLUMNS.items():
+        have = [d[0] for d in con.execute(f"SELECT * FROM {table} LIMIT 0").description]
+        for col, kind in cols:
+            if col not in have:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
+    for index in ("INDEX IF NOT EXISTS members_user ON members (user_id)", "UNIQUE INDEX IF NOT EXISTS splits_code ON splits (code)",
+                  "UNIQUE INDEX IF NOT EXISTS expenses_client ON expenses (split_id, client_id)"):
+        con.execute(f"CREATE {index}")
+
+
+def one_place_each(con):
+    """One account, or one invited email, has one place in a split. A second place from before becomes a plain name."""
+    for col in ("user_id", "invite_email"):
+        con.execute(f"UPDATE members SET {col} = NULL WHERE {col} IS NOT NULL AND EXISTS (SELECT 1 FROM members o "
+                    f"WHERE o.split_id = members.split_id AND o.{col} = members.{col} AND o.id < members.id)")
+        con.execute(f"CREATE UNIQUE INDEX members_one_{col} ON members (split_id, {col})")  # finds a split's members too
+
+
+def lookups(con):
+    for name, on in (("activity_split", "activity (split_id)"), ("activity_expense", "activity (expense_id)"),
+                     ("shares_member", "shares (member_id)"), ("expenses_payer", "expenses (paid_by)")):
+        con.execute(f"CREATE INDEX {name} ON {on}")
+
+
+def trip_owners(con):
+    """Trips are private to their members' accounts: one opened by someone with an account is theirs."""
+    con.execute("UPDATE splits SET owner_user_id = (SELECT user_id FROM members WHERE id = splits.admin_member_id) "
+                "WHERE ends_on IS NOT NULL AND owner_user_id IS NULL "
+                "AND EXISTS (SELECT 1 FROM members WHERE id = splits.admin_member_id AND user_id IS NOT NULL)")
+
+
+# Each runs once per database, in this order. Add new ones at the end; never change or remove one that has shipped.
+MIGRATIONS = [tables, one_place_each, lookups, trip_owners]
 
 
 class PgConnection:
@@ -130,24 +167,20 @@ def connect():
 
 
 def init():
+    """Brings the database up to date. Vercel's build runs it before a deploy goes live, so one that fails stops the
+    deploy; at startup there's normally nothing left to do. All or nothing, and one server at a time."""
     con = connect()
-    schema = SCHEMA.format(pk="SERIAL PRIMARY KEY" if DATABASE_URL else "INTEGER PRIMARY KEY")
-    for statement in schema.split(";"):
-        if statement.strip():
-            con.execute(statement)
-    for table, cols in NEW_COLUMNS.items():
-        have = [d[0] for d in con.execute(f"SELECT * FROM {table} LIMIT 0").description]
-        for col, kind in cols:
-            if col not in have:
-                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
-    for statement in INDEXES:
-        con.execute(statement)
-    # Every quick tab is a Quick Tab now: older ones were named Tab 1, Tab 2, ... (groups and trips keep their names,
-    # the demo keeps its own)
-    con.execute("UPDATE splits SET name = 'Quick Tab' WHERE owner_user_id IS NULL AND ends_on IS NULL "
-                "AND name NOT IN ('Quick Tab', 'Quick Tab (demo)')")
-    con.commit()
-    con.close()
+    try:
+        if DATABASE_URL:
+            con.execute("SELECT pg_advisory_xact_lock(7317)")
+        con.execute("CREATE TABLE IF NOT EXISTS migrations (n INTEGER PRIMARY KEY)")
+        done = con.execute("SELECT COALESCE(MAX(n), 0) AS n FROM migrations").fetchone()["n"]
+        for n, migrate in enumerate(MIGRATIONS[done:], done + 1):
+            migrate(con)
+            con.execute("INSERT INTO migrations (n) VALUES (?)", (n,))
+        con.commit()
+    finally:
+        con.close()
 
 
 def get_db():
@@ -157,3 +190,9 @@ def get_db():
         yield con
     finally:
         con.close()
+
+
+if __name__ == "__main__":  # the build step: only a production deploy may touch the live database
+    if DATABASE_URL and os.environ.get("VERCEL_ENV") == "production":
+        init()
+        print("Database is up to date")

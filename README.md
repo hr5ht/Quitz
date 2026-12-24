@@ -116,13 +116,14 @@ All optional for local use. The app warns and uses insecure dev keys when the se
 | `DATABASE_URL` | Postgres connection string. Unset: SQLite at `QUITZ_DB` (default `quitz.db`) |
 | `SECRET_KEY` | Signs tab sessions. Set it in production |
 | `UPI_KEY` | Fernet key for UPI IDs (`Fernet.generate_key()`). Set it in production, and never change it: old IDs can't be read with a new key |
-| `NEON_AUTH_BASE_URL` | Neon Auth URL from the Neon Console. Unset: sign-in and groups are off |
+| `ACCOUNTS` | `1` switches accounts on. Unset: only quick tabs work |
+| `NEON_AUTH_BASE_URL` | Neon Auth URL from the Neon Console. Turn on "Verify at Sign-up" with verification codes there: accounts with an unconfirmed email are refused. Unset: sign-in, trips and groups are off |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Friend and group emails via Resend. Unset: no emails are sent |
 | `CRON_SECRET` | Guards `/cron/cleanup`. Vercel Cron sends it |
 
 ### Deployment
 
-Runs on Vercel (`sin1`) with a Neon Postgres database. The Vercel project's Root Directory is `backend`, and the build step in `backend/pyproject.toml` copies `frontend/` into it so the deployed app can serve it. `backend/vercel.json` also schedules the daily cleanup. Tables are created on the first cold start, so there's no migration step.
+Runs on Vercel (`sin1`) with a Neon Postgres database. The Vercel project's Root Directory is `backend`, and the build step in `backend/pyproject.toml` copies `frontend/` into it so the deployed app can serve it. `backend/vercel.json` also schedules the daily cleanup. The same build step then brings the database up to date: numbered steps in `backend/app/db.py`, each run once, and only for production deploys. If one fails, the deploy stops and the old version stays up. The server checks again when it starts, so local databases update themselves.
 
 ## Tests
 
@@ -183,7 +184,7 @@ cd backend && uv run pytest -q -s
 │   ├── auth.js                  sign-in through the /auth proxy
 │   ├── shell.js                 the bottom bar and sheets
 │   ├── people.js                the "Add people" popup
-│   ├── theme.js                 light or dark, before the page paints
+│   ├── theme.js                 moves data saved under the old name
 │   ├── *.css                    app.css, landing.css, tab.css
 │   ├── *.svg                    logos and icons
 │   └── fonts/

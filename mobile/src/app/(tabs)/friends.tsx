@@ -1,21 +1,22 @@
-// Friends: add someone by email, answer requests, and see what's between you and each of them.
-import { useFocusEffect } from "expo-router";
+// Friends: add someone by email, answer requests, who you settle with in each tab, and what's between you and each friend.
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Avatar, Btn, Disc, Err, FADE, Anim, Icon, Input, MoneyRow, PageTitle, Sheet, T, Tap, useConfirm } from "@/components/ui";
+import { afterClose, Avatar, Btn, CARD, Disc, Empty, Err, FADE, Anim, Icon, Input, Loading, MoneyRow, PageTitle, Sheet, T, Tap, useConfirm } from "@/components/ui";
 import { money, type ApiError } from "@/lib/api";
-import { authed } from "@/lib/auth";
-import { TINT, useTheme } from "@/lib/theme";
+import { authed, myList, phoneList, type Listed } from "@/lib/auth";
+import { deep, TINT, useTheme } from "@/lib/theme";
 
 type Person = { id: number; name?: string; email: string; balance?: number }; // balance: over every tab you share, + they pay you
 type Lists = { friends: Person[]; requests: Person[]; sent: Person[] };
 
-const Head = ({ children }: { children: string }) => <T accessibilityRole="header" className="px-6 pb-1 pt-6 text-lg font-bold">{children}</T>;
+const Head = ({ children }: { children: string }) => <T accessibilityRole="header" className="px-6 pb-2.5 pt-6 text-lg font-bold">{children}</T>;
 
 export default function Friends() {
   const { colors } = useTheme();
   const [lists, setLists] = useState<Lists | null>(null);
+  const [tabs, setTabs] = useState<Listed[]>([]);
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
   const [wrong, setWrong] = useState(""); // about the email
@@ -25,7 +26,7 @@ export default function Friends() {
   const [confirmEl, ask] = useConfirm();
 
   const load = useCallback(() => authed<Lists>("GET", "/api/friends").then((l) => { setLists(l); setError(""); }).catch((e) => setError(e.message)), []);
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { load(); myList().catch(phoneList).then(setTabs); }, [load])); // no signal: this phone's last copies
 
   const act = async (method: string, url: string) => {
     setError("");
@@ -52,11 +53,11 @@ export default function Friends() {
   };
   const remove = async (p: Person) => {
     setOpen(null);
-    await new Promise((r) => setTimeout(r, 350)); // one pop-up at a time: iOS can't stack them
-    if (await ask(`Remove ${p.name || p.email}?`, "Tabs you share stay as they are, and so does what you owe each other.", "Remove")) await act("DELETE", `/api/friends/${p.id}`);
+    await new Promise<void>((r) => afterClose(r));
+    if (await ask(`Remove ${p.name || p.email}?`, "What you share stays as it is, and so does what you owe each other.", "Remove")) await act("DELETE", `/api/friends/${p.id}`);
   };
   const line = (p: Person, badge: ReactNode, title: string, sub: string, end: ReactNode) => (
-    <View key={p.id} className="min-h-[68px] flex-row items-center gap-3.5 px-6 py-2">
+    <View key={p.id} className="min-h-[72px] flex-row items-center gap-3.5 px-4 py-2">
       {badge}
       <View className="min-w-0 flex-1">
         <T className="text-[17px] font-semibold" numberOfLines={1}>{title}</T>
@@ -66,12 +67,13 @@ export default function Friends() {
     </View>
   );
   const b = open?.balance ?? 0;
+  const people = tabs.flatMap((t) => (t.people ?? []).map((p) => ({ ...p, slug: t.slug, tab: t.name })));
 
   return (
-    <SafeAreaView edges={["top"]} className="flex-1 bg-bg">
-      <PageTitle>Friends</PageTitle>
-        <ScrollView contentContainerClassName="pb-8" keyboardShouldPersistTaps="handled">
-          <View className="px-6 pt-2">
+    <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: deep(TINT.lilac) }}>
+      <PageTitle tint={TINT.lilac}>Friends</PageTitle>
+        <ScrollView className="flex-1 bg-bg" contentContainerClassName="pb-8" keyboardShouldPersistTaps="handled">
+          <View className="px-4 pt-6">
             <Input label="Add a friend by email" icon={Icon.Mail} value={email} onChangeText={(v) => { setEmail(v); setWrong(""); setNote(""); }} onSubmitEditing={add}
               placeholder="friend@example.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} maxLength={254} returnKeyType="send" error={wrong}
               right={
@@ -90,9 +92,9 @@ export default function Friends() {
           {!!lists?.requests.length && (
             <>
               <Head>Wants to be friends</Head>
-              <View className="gap-2.5 px-6 pt-1">
+              <View className="gap-2.5 px-4">
                 {lists.requests.map((p) => (
-                  <View key={p.id} className="gap-3.5 rounded-2xl bg-surface-2 p-4">
+                  <View key={p.id} className="gap-3.5 rounded-3xl border border-line bg-surface p-4">
                     <View className="flex-row items-center gap-3.5">
                       <Avatar name={p.name || p.email} size={46} />
                       <View className="min-w-0 flex-1">
@@ -110,38 +112,40 @@ export default function Friends() {
             </>
           )}
 
+          {!!people.length && <Head>People</Head>}
+          {!!people.length && <View className={CARD}>{people.map((p, i) => (
+            <MoneyRow key={i} first={!i} badge={<Avatar name={p.name} size={46} />} name={p.name} sub={p.tab} amount={p.amount} onPress={() => router.push(`/g/${p.slug}`)} />
+          ))}</View>}
+
           {!!lists?.friends.length && <Head>Your friends</Head>}
-          {lists?.friends.map((p) => (
-            <MoneyRow key={p.id} badge={<Avatar name={p.name || p.email} size={46} />} name={p.name || p.email} sub={p.email} amount={p.balance ?? 0} onPress={() => setOpen(p)} />
-          ))}
-          {lists && !lists.friends.length && !lists.requests.length && (
-            <View className="mx-6 mt-6 items-center gap-2 rounded-2xl bg-surface-2 px-6 py-8">
-              <Disc icon={Icon.Users} tint={TINT.lilac} size={56} />
-              <T className="pt-2 text-[20px] font-bold">No friends yet</T>
-              <T className="text-center text-[15px] leading-5 text-muted">Add someone by email. If they&apos;re new to quitz, your request waits until they sign up.</T>
-            </View>
+          {!!lists?.friends.length && <View className={CARD}>{lists.friends.map((p, i) => (
+            <MoneyRow key={p.id} first={!i} badge={<Avatar name={p.name || p.email} size={46} />} name={p.name || p.email} sub={p.email} amount={p.balance ?? 0} onPress={() => setOpen(p)} />
+          ))}</View>}
+          {lists && !lists.friends.length && !lists.requests.length && !people.length && (
+            <Empty icon={Icon.Users} tint={TINT.lilac} title="No friends yet" className="mt-6">Add someone by email. If they&apos;re new to quitz, your request waits until they sign up.</Empty>
           )}
-          {!lists && !error && <T className="px-6 pt-6 text-[15px] text-muted">Loading…</T>}
+          {!lists && !error && <Loading />}
 
           {!!lists?.sent.length && (
             <>
               <Head>Waiting for an answer</Head>
-              {lists.sent.map((p) => line(p, <Disc icon={Icon.Mail} tint={TINT.grey} />, p.email, "Request sent",
+              <View className={CARD}>{lists.sent.map((p) => line(p, <Disc icon={Icon.Mail} tint={TINT.grey} />, p.email, "Request sent",
                 <Tap accessibilityRole="button" accessibilityLabel={`Cancel the request to ${p.email}`} onPress={() => act("DELETE", `/api/friends/${p.id}`)} className="-mr-2 h-11 justify-center px-2">
                   <T className="text-[15px] font-semibold text-accent">Cancel</T>
-                </Tap>))}
+                </Tap>))}</View>
             </>
           )}
         </ScrollView>
 
-      <Sheet open={!!open} onClose={() => setOpen(null)} title={open?.name || open?.email || ""} footer={<Btn variant="danger" className="flex-1" title="Remove friend" onPress={() => remove(open!)} />}>
-        <View className="items-center pb-2">
-          <Avatar name={open?.name || open?.email || "?"} size={84} />
-          <T className="pt-2.5 text-[15px] text-muted">{open?.email}</T>
-          <T className="pt-5 text-base text-muted">{b > 0 ? `${open?.name} owes you` : b < 0 ? `You owe ${open?.name}` : "You're all settled"}</T>
-          {!!b && <T className={`text-[44px] font-black leading-[54px] ${b > 0 ? "text-owed" : "text-owe"}`} style={{ includeFontPadding: false }}>{money(Math.abs(b))}</T>}
-          {!!b && <T className="pt-1 text-center text-sm text-muted">Across every tab you share. Settle up inside each tab.</T>}
-        </View>
+      <Sheet tint={TINT.lilac} open={!!open} onClose={() => setOpen(null)} badge={<Avatar name={open?.name || open?.email || "?"} size={52} />} title={open?.name || open?.email || ""} sub={open?.name ? open.email : undefined}
+        footer={<Btn variant="danger" className="flex-1" title="Remove friend" onPress={() => remove(open!)} />}>
+        {b ? (
+          <View>
+            <T className="text-[15px] text-muted">{b > 0 ? `${open?.name} owes you` : `You owe ${open?.name}`}</T>
+            <T className={`text-[44px] font-black leading-[54px] ${b > 0 ? "text-owed" : "text-owe"}`} style={{ includeFontPadding: false }} numberOfLines={1} adjustsFontSizeToFit>{money(Math.abs(b))}</T>
+            <T className="pt-1 text-[15px] leading-[21px] text-muted">Across everything you share. Settle up inside each one.</T>
+          </View>
+        ) : <T className="text-[15px] leading-[21px] text-muted">You&apos;re all settled.</T>}
       </Sheet>
       {confirmEl}
     </SafeAreaView>

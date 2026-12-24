@@ -7,22 +7,22 @@ import { KeyboardAvoidingView, KeyboardEvents } from "react-native-keyboard-cont
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Ctx, Editing } from "@/components/sheets";
-import { Avatar, CAT_LOOK, Disc, Err, Icon, Seg, T, Tap, tintOf } from "@/components/ui";
+import { Avatar, CAT_LOOK, Disc, Err, HOLE, Icon, Seg, T, Tap, tintOf, Torn } from "@/components/ui";
 import { CATS, money, plainAmount, rupees, type ApiError, type Category } from "@/lib/api";
 import { keepWaiting, newId } from "@/lib/offline";
 import { guessCat, isSum, pressKey, sumPaise } from "@/lib/sum";
-import { FONTS, useTheme } from "@/lib/theme";
+import { EDGE, FONTS, TINT, useTheme } from "@/lib/theme";
 import { splitShares } from "@/lib/waiting";
 
 const SPLITS = [["equal", "Equally"], ["shares", "Shares"], ["exact", "Exact"]] as const;
-const OP = "#d0dcdc"; // the keys that aren't letters or numbers
+const OP = "#31504b"; // the keys that aren't letters or numbers
 const KEYS = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], [".", "0", "00"]];
 const SAY: Record<string, string> = { "÷": "Divide", "×": "Times", "−": "Minus", "+": "Plus", ".": "Point", "00": "Double zero" };
 const plain = (p: number) => plainAmount(p).replace(/\.00$/, "");
 
 // One key. It types as the finger lands: a press only counts one finger at a time, so quick typing with two thumbs would
 // lose digits. onPress is left for screen readers and a mouse, which don't touch.
-function Key({ face, say, onKey, onHold, tone = "#ffffff" }: {
+function Key({ face, say, onKey, onHold, tone = "#22332f" }: {
   face: ReactNode; say: string; onKey: () => void; onHold?: () => void; tone?: string;
 }) {
   const touched = useRef(false);
@@ -142,17 +142,17 @@ export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boole
 
   return (
     <Modal visible={open} animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <KeyboardAvoidingView behavior="padding" style={[vars, { flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }]}>
+      <KeyboardAvoidingView behavior="padding" style={[vars, { flex: 1, backgroundColor: colors.bg }]}>
         {/* a touch anywhere but the name puts the keyboard away, and still does what it touched */}
         <View style={{ flex: 1 }} onTouchStart={() => name.current?.blur()}>
-        <StatusBar style="dark" />
-        <View className="px-6">
+        <StatusBar style="light" />
+        <Torn over color={TINT.lime} className="px-6 pb-2.5" style={{ paddingTop: insets.top }}>
           <View className="h-12 flex-row items-center justify-between">
-            <Tap accessibilityRole="button" onPress={onClose} className="h-11 min-w-[60px] justify-center"><T className="text-base font-semibold text-accent">Cancel</T></Tap>
+            <Tap accessibilityRole="button" onPress={onClose} className="h-11 min-w-[60px] justify-center"><T className="text-base font-semibold">Cancel</T></Tap>
             <T accessibilityRole="header" className="text-[17px] font-bold">{editing ? "Edit expense" : "Add expense"}</T>
-            <Tap accessibilityRole="button" onPress={save} disabled={busy} className="h-11 min-w-[60px] items-end justify-center"><T className="text-base font-bold text-accent">Save</T></Tap>
+            <Tap accessibilityRole="button" onPress={save} disabled={busy} className="h-11 min-w-[60px] items-end justify-center"><T className="text-base font-bold">Save</T></Tap>
           </View>
-          <View className="h-[52px] flex-row items-center gap-2.5 rounded-2xl bg-surface-2 pl-2 pr-1.5">
+          <View className="h-[52px] flex-row items-center gap-2.5 rounded-2xl pl-2 pr-1.5" style={{ backgroundColor: "rgba(0,0,0,0.32)" }}>
             <Tap accessibilityRole="button" accessibilityLabel={`Category: ${kind}`} disabled={!data.trip} onPress={() => setPicking(picking === "cat" ? null : "cat")} hitSlop={6}><Disc icon={catIcon} tint={catTint} size={36} /></Tap>
             <View className="h-full min-w-0 flex-1" onTouchStart={(ev) => ev.stopPropagation()}>
               <TextInput ref={name} value={desc} onChangeText={(v) => { setDesc(v); setError(""); }} onFocus={() => setAt("name")} onBlur={() => setAt((a) => (a === "name" ? "amount" : a))}
@@ -160,20 +160,20 @@ export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boole
                 className="h-full text-base text-text" style={{ fontFamily: FONTS.semibold, paddingVertical: 0 }} />
             </View>
             <Tap accessibilityRole="button" accessibilityLabel={`${c.label(payer)} paid. Change who paid`} accessibilityState={{ expanded: picking === "payer" }}
-              onPress={() => setPicking(picking === "payer" ? null : "payer")} className="h-10 max-w-[45%] flex-row items-center gap-1 rounded-xl bg-surface pl-3 pr-2">
+              onPress={() => setPicking(picking === "payer" ? null : "payer")} className="h-10 max-w-[45%] flex-row items-center gap-1 rounded-xl pl-3 pr-2" style={HOLE}>
               <T className="shrink text-[15px] font-semibold text-accent" numberOfLines={1}>{c.label(payer)} paid</T>
               <Icon.Down color={colors.accent} size={16} />
             </Tap>
           </View>
-        </View>
+        </Torn>
         {picking && (
-          <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerClassName="gap-2 px-6 pb-1.5 pt-2.5">
+          <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerClassName="gap-2 px-6 pb-1.5 pt-[18px]">
             {picking === "cat"
               ? CATS.map(([k, name]) => choice(k, kind === k, <Disc icon={CAT_LOOK[k][0]} tint={CAT_LOOK[k][1]} size={32} />, name, () => setCat(k)))
               : data.members.map((m) => choice(m.id, payer === m.id, <Avatar name={m.name} size={32} you={m.id === identity.me && payer !== m.id} />, c.label(m.id), () => setPayer(m.id)))}
           </ScrollView>
         )}
-        <ScrollView className="flex-1" contentContainerClassName="pb-3" keyboardShouldPersistTaps="always">
+        <ScrollView className="flex-1" contentContainerClassName="pb-3 pt-2" keyboardShouldPersistTaps="always">
         <View className="px-6">
           <Tap accessibilityRole="button" accessibilityLabel={`Amount ${money(paise)}. Change it`} onPress={() => setAt("amount")} className="pt-2.5">
             <T className={`text-center text-[48px] font-black leading-[58px] ${paise ? "" : "text-dim"}`} style={{ includeFontPadding: false }} numberOfLines={1} adjustsFontSizeToFit>{money(paise)}</T>
@@ -182,7 +182,7 @@ export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boole
           {/* the bill, cut the way it's split */}
           <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden className="mb-3 mt-1 h-3.5 flex-row gap-[3px] overflow-hidden rounded-full bg-line">
             {data.members.filter((m) => inIt(m.id)).map((m) => (
-              <View key={m.id} style={{ flexGrow: gets[m.id] || (split === "shares" ? weights[m.id] : 1), backgroundColor: m.id === identity.me ? colors.ink : tintOf(m.name) }} />
+              <View key={m.id} style={{ flexGrow: gets[m.id] || (split === "shares" ? weights[m.id] : 1), backgroundColor: m.id === identity.me ? colors.text : tintOf(m.name) }} />
             ))}
           </View>
           <Seg options={SPLITS} value={split} onChange={(k) => { setSplit(k); setAt(k === "exact" && paise ? ids[0] : "amount"); }} />
@@ -197,8 +197,8 @@ export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boole
                 <Tap key={m.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => setPicked(on ? picked.filter((x) => x !== m.id) : [...picked, m.id])}
                   className="h-[54px] flex-row items-center gap-3.5 px-6">
                   {who}{amount}
-                  <View className={`h-[26px] w-[26px] items-center justify-center rounded-full border-2 ${on ? "border-ink bg-ink" : "bg-surface"}`} style={on ? undefined : { borderColor: "#7d8f90" }}>
-                    {on && <Icon.Check color="#ffffff" size={15} />}
+                  <View className={`h-[26px] w-[26px] items-center justify-center rounded-full border-2 ${on ? "border-ink bg-ink" : "bg-surface"}`} style={on ? undefined : { borderColor: EDGE }}>
+                    {on && <Icon.Check color={colors["ink-text"]} size={15} />}
                   </View>
                 </Tap>
               );
@@ -230,7 +230,7 @@ export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boole
         </ScrollView>
         {!!error && <View className="px-6 py-2"><Err>{error}</Err></View>}
         {at !== "name" && (
-          <View className="gap-1.5 rounded-t-[26px] px-3.5 pt-3" style={{ backgroundColor: "#e6eded", paddingBottom: insets.bottom + 12 }}>
+          <View className="gap-1.5 rounded-t-[28px] border border-b-0 border-line px-3.5 pt-3.5" style={{ backgroundColor: colors.surface, paddingBottom: insets.bottom + 12 }}>
             <View className="flex-row gap-1.5">{["÷", "×", "−", "+"].map(key)}</View>
             <View className="flex-row gap-1.5">
               {KEYS[0].map(key)}

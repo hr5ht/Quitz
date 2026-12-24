@@ -1,3 +1,4 @@
+import hashlib
 import json
 from collections import defaultdict
 from typing import Optional
@@ -11,13 +12,13 @@ from ... import db
 from datetime import datetime, timedelta
 
 from ...core.config import CODE_LIMIT, CODE_SURGE, DEMO, GRACE, IST, LOGIN_LIMIT, MAX_MEMBERS, SITE, TRIP_MAX_DAYS, TURNSTILE_SITE_KEY
-from ...core.rate_limit import client_ip, limited, peek, rate_limited
+from ...core.rate_limit import client_ip, limited, peek
 from ...core.security import admin_token, check_password, dec, enc, hash_password
 from ...schemas import BudgetIn, ClaimIn, CodeIn, CodeOnIn, EnterIn, ExpenseIn, JoinIn, LoginIn, MemberIn, RenameIn, SplitIn, UpiIn
 from ...services import money, turnstile
 from ...services import email as mail
 from ...services.splits import (compute_shares, new_code, count, create_split, get_expense, sweep_demos, group_member, load_split, log, member_auth,
-                                member_ids, require_admin, require_member, set_deleted, snapshot, trip_expiry, unique_name, upi_link,
+                                member_ids, members_only, require_admin, require_member, set_deleted, snapshot, trip_expiry, unique_name, upi_link,
                                 weights_of, write_shares)
 from ...utils import now
 from ..deps import current_user, maybe_user
@@ -29,7 +30,9 @@ router = APIRouter()
 def claim(slug: str, body: ClaimIn, x_member_token: Optional[str] = Header(None), u=Depends(current_user), con=Depends(db.get_db)):
     """Ties who you are in a tab to your account, so it's on your list on every device. It takes what acting as them
     takes: nothing in a tab without passwords, their session in a protected one."""
-    s = load_split(con, slug, ended_ok=True)  # groups 404 here: they're tied to accounts already
+    s = load_split(con, slug, ended_ok=True, user=u)
+    if members_only(s):  # a group or trip knows you from your account already
+        return {"ok": True}
     m = con.execute("SELECT * FROM members WHERE id = ? AND split_id = ?", (body.member_id, s["id"])).fetchone()
     if not m:
         raise HTTPException(404, "Member not found")
@@ -47,7 +50,9 @@ def claim(slug: str, body: ClaimIn, x_member_token: Optional[str] = Header(None)
 @router.delete("/api/splits/{slug}/claim")
 def unclaim(slug: str, u=Depends(current_user), con=Depends(db.get_db)):
     """Takes a tab off your account's list. The tab, and your name and expenses in it, stay for everyone else."""
-    s = load_split(con, slug, ended_ok=True)
+    s = load_split(con, slug, ended_ok=True, user=u)
+    if members_only(s):
+        raise HTTPException(400, "Leave it instead")
     con.execute("UPDATE members SET user_id = NULL WHERE split_id = ? AND user_id = ?", (s["id"], u["id"]))
     con.commit()
     return {"ok": True}
@@ -59,7 +64,8 @@ def category_of(s, kind, category):
 
 
 @router.post("/api/splits")
-def create(body: SplitIn, con=Depends(db.get_db)):
+def create(body: SplitIn, user=Depends(maybe_user), con=Depends(db.get_db)):
+    """A quick tab, for anyone. A trip belongs to an account, and only its members' accounts open it."""
     if body.website:
         raise HTTPException(400, "Bad request")
     names = [m.name.strip().lower() for m in body.members]
@@ -68,6 +74,10 @@ def create(body: SplitIn, con=Depends(db.get_db)):
     if body.size and body.size < len(body.members):
         raise HTTPException(400, "More names than people")
     if trip := body.trip:
+        if not user:
+            raise HTTPException(401, "Trips need an account. Make one in the quitz app, or open a quick tab.")
+        if len(body.members) > 1:
+            raise HTTPException(400, "Add people to a trip from your friends or by email")
         today = datetime.now(IST).date()
         if trip.ends_on < trip.starts_on:
             raise HTTPException(400, "The trip ends before it starts")
@@ -80,7 +90,12 @@ def create(body: SplitIn, con=Depends(db.get_db)):
         if not body.name.strip() or body.name.strip() == "Quick Tab":
             raise HTTPException(400, "Give the trip a name")
         body.name = body.name.strip()
-    slug, token, _, admin_id = create_split(con, body)
+    if trip:
+        body.admin_password = None  # your account is the way in
+    slug, token, sid, admin_id = create_split(con, body)
+    if trip:
+        con.execute("UPDATE members SET user_id = ?, name = ?, upi_id = ? WHERE id = ?", (user["id"], user["name"], user["upi_id"], admin_id))
+        con.execute("UPDATE splits SET owner_user_id = ? WHERE id = ?", (user["id"], sid))
     count(con, "splits")
     con.commit()
     return {"slug": slug, "admin_token": token, "admin_id": admin_id}
@@ -113,7 +128,7 @@ def demo(con=Depends(db.get_db)):
 @router.post("/api/splits/{slug}/admin-login")
 def admin_login(slug: str, body: LoginIn, con=Depends(db.get_db)):
     s = load_split(con, slug)
-    if rate_limited(("login", slug), *LOGIN_LIMIT):
+    if limited(con, f"login:{slug}", *LOGIN_LIMIT):
         raise HTTPException(429, "Too many attempts. Try again in 15 minutes.")
     if not s["admin_pw_hash"] or not check_password(body.password, s["admin_pw_hash"]):
         raise HTTPException(401, "Wrong password")
@@ -121,11 +136,19 @@ def admin_login(slug: str, body: LoginIn, con=Depends(db.get_db)):
 
 
 @router.get("/api/splits/{slug}")
-def read(slug: str, user=Depends(maybe_user), con=Depends(db.get_db)):
+def read(slug: str, have: Optional[str] = None, user=Depends(maybe_user), con=Depends(db.get_db)):
+    """have: the version the page already shows. Unchanged since, the answer is just that."""
     s = load_split(con, slug, ended_ok=True, user=user)
+    s = {**s, "code": code_of(con, s)}
     ended = s["expires_at"] < now()
     # Nobody pays through an ended split, so its UPI IDs stop being shown.
     rows = con.execute("SELECT * FROM members WHERE split_id = ? ORDER BY id", (s["id"],)).fetchall()
+    # Every change to an expense is logged, so the newest entry and these rows say whether anything is different.
+    last = con.execute("SELECT MAX(id) AS id FROM activity WHERE split_id = ?", (s["id"],)).fetchone()["id"]
+    me = group_member(con, s, user)
+    version = hashlib.sha256(json.dumps([dict(s), [dict(r) for r in rows], last, ended, me]).encode()).hexdigest()[:16]
+    if have == version:
+        return {"same": True}
     members = [{"id": r["id"], "name": r["name"], "upi_id": None if ended else dec(r["upi_id"]),
                 "has_password": r["pw_hash"] is not None,
                 "account": r["user_id"] is not None, "invited": r["invite_email"] is not None} for r in rows]  # groups
@@ -147,6 +170,7 @@ def read(slug: str, user=Depends(maybe_user), con=Depends(db.get_db)):
     activity = [{**dict(r), "details": json.loads(r["details"])} for r in con.execute(
         "SELECT id, action, expense_id, details, created_at FROM activity WHERE split_id = ? ORDER BY id DESC LIMIT 50", (s["id"],))]
     return {
+        "version": version,
         "name": s["name"],
         "created_at": s["created_at"],
         "expires_at": s["expires_at"],
@@ -156,24 +180,25 @@ def read(slug: str, user=Depends(maybe_user), con=Depends(db.get_db)):
         "protected": protected,
         # Splits from before per-member passwords: the admin still unlocks with the admin password.
         "admin_login": not protected and bool(s["admin_pw_hash"]),
-        "open_admin": not s["admin_pw_hash"],
+        "open_admin": not s["admin_pw_hash"] and (members_only(s) or not s["ends_on"]),
         "capacity": s["capacity"] or MAX_MEMBERS,  # no passwords: picking the admin's name makes you the admin
         "members": members,
         "expenses": expenses,
         "balances": bal,
         "settlement": [{"from": d, "to": c, "amount_paise": a} for d, c, a in money.settle(bal)],
         "activity": activity,
-        "group": bool(s["owner_user_id"]),
+        "group": bool(s["owner_user_id"]) and not s["ends_on"],
+        "private": members_only(s),  # a group or trip only its members' accounts can open
         "trip": {"starts_on": s["starts_on"], "ends_on": s["ends_on"]} if s["ends_on"] else None,
-        "me": group_member(con, s, user) if s["owner_user_id"] else None,  # groups know who you are from your account
-        "code": code_of(con, s),
+        "me": me,  # who your account is here
+        "code": s["code"],
         "code_on": not s["code_off"],
     }
 
 
 def code_of(con, s):
-    """A quick tab's or trip's join code. Tabs from before codes get one the first time they're read."""
-    if s["owner_user_id"] or s["name"] == DEMO:
+    """A quick tab's join code. Tabs from before codes get one the first time they're read. People are added to trips and groups, so those have none."""
+    if not quick(s) or s["name"] == DEMO:
         return None
     if not s["code"]:
         s = {**s, "code": new_code(con)}
@@ -182,19 +207,24 @@ def code_of(con, s):
     return s["code"]
 
 
+def quick(s):
+    return not s["owner_user_id"] and not s["ends_on"]
+
+
 @router.post("/api/code")
-def open_by_code(body: CodeIn, request: Request, con=Depends(db.get_db)):
-    """A join code gives back the tab's link. Every try counts against the IP; a wrong one (or a run of them
-    across the site) means the bot check from then on, so guessing 6 characters goes nowhere."""
+def open_by_code(body: CodeIn, request: Request, user=Depends(maybe_user), con=Depends(db.get_db)):
+    """A quick tab's join code gives back its link.
+    Every try counts against the IP; a wrong one (or a run of them across the site) means the bot check from then on, so guessing 6 characters goes nowhere."""
     ip = client_ip(request)
-    if limited(con, f"code:{ip}", *CODE_LIMIT):
+    if limited(con, f"code:{ip}", *CODE_LIMIT) or (user and limited(con, f"code:{user['id']}", *CODE_LIMIT)):
         raise HTTPException(429, "Too many tries. Wait 10 minutes and try again.")
     suspicious = peek(con, f"codemiss:{ip}", CODE_LIMIT[1]) or peek(con, "codemiss", CODE_SURGE[1]) >= CODE_SURGE[0]
-    if TURNSTILE_SITE_KEY and suspicious and not turnstile.human(body.check, ip):
+    # Signed in, tries are counted per account too, and the app has no way to show the check
+    if TURNSTILE_SITE_KEY and suspicious and not user and not turnstile.human(body.check, ip):
         return JSONResponse({"detail": "Confirm you're a person to keep going", "challenge": TURNSTILE_SITE_KEY}, status_code=428)
     code = "".join(ch for ch in body.code.upper() if ch.isalnum())
     s = con.execute("SELECT * FROM splits WHERE code = ?", (code,)).fetchone() if len(code) == 6 else None
-    if not s or s["code_off"] or s["owner_user_id"] or s["expires_at"] + GRACE < now():
+    if not s or not quick(s) or s["code_off"] or s["expires_at"] + GRACE < now():
         limited(con, f"codemiss:{ip}", 10**9, CODE_LIMIT[1])  # counted, never limited here
         limited(con, "codemiss", 10**9, CODE_SURGE[1])
         raise HTTPException(404, "No open tab has that code. Check it and try again.")
@@ -351,7 +381,7 @@ def enter(slug: str, member_id: int, body: EnterIn, con=Depends(db.get_db)):
     m = con.execute("SELECT * FROM members WHERE id = ? AND split_id = ?", (member_id, s["id"])).fetchone()
     if not m:
         raise HTTPException(404, "Member not found")
-    if rate_limited(("login", slug, member_id), *LOGIN_LIMIT):
+    if limited(con, f"login:{slug}:{member_id}", *LOGIN_LIMIT):
         raise HTTPException(429, "Too many attempts. Try again in 15 minutes.")
     if not member_auth(con, s, None)[0]:
         raise HTTPException(400, "This tab has no passwords")
@@ -408,14 +438,16 @@ def rename_member(slug: str, member_id: int, body: RenameIn, x_admin_token: Opti
     return {"ok": True}
 
 
-def own_trip_member(con, s, member_id, token):
-    """A trip budget is personal: in a protected trip only that member's own session reads or sets it.
-    Without passwords, picking your name is all there is to who you are, as for everything else in that tab."""
+def own_trip_member(con, s, member_id, token, user):
+    """A trip budget is personal: only that member's account reads or sets it, or their session in a protected trip.
+    In the open trip, without passwords, picking your name is all there is to who you are, as for everything else in that tab."""
     if not s["ends_on"]:
         raise HTTPException(400, "Only trips have budgets")
     m = con.execute("SELECT * FROM members WHERE id = ? AND split_id = ?", (member_id, s["id"])).fetchone()
     if not m:
         raise HTTPException(404, "Member not found")
+    if members_only(s) and m["user_id"] != user["id"]:
+        raise HTTPException(403, "Only they can see their budget")
     protected, who = member_auth(con, s, token)
     if protected and who != member_id:
         raise HTTPException(401, "Enter your password again: tap your name at the top.")
@@ -423,15 +455,17 @@ def own_trip_member(con, s, member_id, token):
 
 
 @router.get("/api/splits/{slug}/members/{member_id}/budget")
-def get_budget(slug: str, member_id: int, x_member_token: Optional[str] = Header(None), con=Depends(db.get_db)):
-    s = load_split(con, slug, ended_ok=True)
-    return {"budget_paise": own_trip_member(con, s, member_id, x_member_token)["budget_paise"]}
+def get_budget(slug: str, member_id: int, x_member_token: Optional[str] = Header(None), user=Depends(maybe_user),
+               con=Depends(db.get_db)):
+    s = load_split(con, slug, ended_ok=True, user=user)
+    return {"budget_paise": own_trip_member(con, s, member_id, x_member_token, user)["budget_paise"]}
 
 
 @router.put("/api/splits/{slug}/members/{member_id}/budget")
-def set_budget(slug: str, member_id: int, body: BudgetIn, x_member_token: Optional[str] = Header(None), con=Depends(db.get_db)):
-    s = load_split(con, slug)
-    own_trip_member(con, s, member_id, x_member_token)
+def set_budget(slug: str, member_id: int, body: BudgetIn, x_member_token: Optional[str] = Header(None), user=Depends(maybe_user),
+               con=Depends(db.get_db)):
+    s = load_split(con, slug, user=user)
+    own_trip_member(con, s, member_id, x_member_token, user)
     con.execute("UPDATE members SET budget_paise = ? WHERE id = ?", (body.budget_paise, member_id))
     con.commit()
     return {"budget_paise": body.budget_paise}
@@ -461,7 +495,7 @@ def remove_member(slug: str, member_id: int, x_admin_token: Optional[str] = Head
 def delete_split(slug: str, x_admin_token: Optional[str] = Header(None), user=Depends(maybe_user), con=Depends(db.get_db)):
     s = load_split(con, slug, ended_ok=True, user=user)
     require_admin(s, x_admin_token, user)
-    if s["owner_user_id"]:  # a group goes read-only for a day, so its owner can restore it, then cleanup takes it
+    if s["owner_user_id"] and not s["ends_on"]:  # a group goes read-only for a day, so its owner can restore it, then cleanup takes it
         if s["expires_at"] > now():
             con.execute("UPDATE splits SET expires_at = ? WHERE id = ?", (now() - 1, s["id"]))
             log(con, s["id"], "group_deleted", None, {"name": s["name"]}, user)

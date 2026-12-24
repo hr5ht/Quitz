@@ -13,7 +13,7 @@ const ORIGIN = location.origin.replace("://www.", "://");
 function rupees(paise) {
   const sign = paise < 0 ? "-" : "";
   const p = Math.abs(paise);
-  return `${sign}₹${Math.floor(p / 100).toLocaleString("en-IN")}.${String(p % 100).padStart(2, "0")}`;
+  return `${sign}₹${Math.floor(p / 100).toLocaleString("en-IN")}${p % 100 ? `.${String(p % 100).padStart(2, "0")}` : ""}`; // ₹150, ₹66.67
 }
 
 // "12.5" -> 1250. Returns null for anything that isn't a plain amount.
@@ -144,7 +144,9 @@ function initials(name) {
   return words[0].charAt(0).toUpperCase() + words[0].charAt(1).toLowerCase();
 }
 
-function avatar(name) {
-  return el("span", { className: "avatar", textContent: initials(name || "?"), ariaHidden: "true" });
+// The same colour for a name as in the app (tintOf in mobile/src/components/ui.tsx)
+const tint = (name) => `av${[...name.trim().toLowerCase()].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % 6}`;
+function avatar(name, you) {
+  return el("span", { className: `avatar ${you ? "you" : tint(name || "?")}`, textContent: initials(name || "?"), ariaHidden: "true" });
 }
 

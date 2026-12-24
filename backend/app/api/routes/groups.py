@@ -6,7 +6,7 @@ from ... import db
 from ...core.config import FOREVER
 from ...schemas import GroupIn, GroupMemberIn, OwnerIn, RenameIn
 from ...services.groups import add_to_group, add_user_member, friend_user, group_of, my_splits
-from ...services.splits import group_member, log, money_of, require_admin
+from ...services.splits import group_member, load_split, log, member_ids, money_of, require_admin
 from ...utils import now
 from ..deps import current_user
 
@@ -47,8 +47,12 @@ def list_tabs(u=Depends(current_user), con=Depends(db.get_db)):
 
 @router.post("/api/groups/{slug}/members")
 def add_group_member(slug: str, body: GroupMemberIn, u=Depends(current_user), con=Depends(db.get_db)):
-    """Any member can bring in one of their friends, or anyone by email."""
-    s = group_of(con, slug, u)
+    """Any member can bring in one of their friends, or anyone by email. Tabs and trips too, for whoever is in one with their account."""
+    s = load_split(con, slug, user=u)
+    if not group_member(con, s, u):
+        raise HTTPException(403, "Only someone in it can add people")
+    if s["capacity"] and len(member_ids(con, s["id"])) >= s["capacity"]:
+        raise HTTPException(400, f"It's full ({s['capacity']} people)")
     if not body.friend_id and not body.email:
         raise HTTPException(400, "Pick a friend or enter an email")
     mid, name = add_to_group(con, s["id"], u, body.friend_id, body.email)
@@ -85,15 +89,18 @@ def hand_over_group(slug: str, body: OwnerIn, u=Depends(current_user), con=Depen
 
 @router.post("/api/groups/{slug}/leave")
 def leave_group(slug: str, u=Depends(current_user), con=Depends(db.get_db)):
-    s = group_of(con, slug, u)
+    """A group or a trip."""
+    s = load_split(con, slug, user=u)
     me = group_member(con, s, u)
-    if money_of(con, s["id"])[1].get(me, 0):
+    if not me:
+        raise HTTPException(404, "You're not in it")
+    if money_of(con, [s["id"]])[s["id"]][1].get(me, 0):
         raise HTTPException(400, "Settle up first: you can leave once you owe nothing and are owed nothing.")
-    if s["owner_user_id"] == u["id"]:  # the group passes to its longest-standing member
+    if s["owner_user_id"] == u["id"]:  # it passes to its longest-standing member
         heir = con.execute("SELECT id, user_id FROM members WHERE split_id = ? AND user_id IS NOT NULL AND id != ? ORDER BY id LIMIT 1",
                            (s["id"], me)).fetchone()
         if not heir:
-            raise HTTPException(400, "You're the only one here with an account. Delete the group instead.")
+            raise HTTPException(400, "You're the only one here with an account. Delete it instead.")
         con.execute("UPDATE splits SET owner_user_id = ?, admin_member_id = ? WHERE id = ?", (heir["user_id"], heir["id"], s["id"]))
     if con.execute("SELECT 1 FROM expenses WHERE split_id = ? AND (paid_by = ? OR id IN (SELECT expense_id FROM shares WHERE member_id = ?))",
                    (s["id"], me, me)).fetchone():

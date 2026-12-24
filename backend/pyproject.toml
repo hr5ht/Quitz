@@ -23,8 +23,8 @@ package = false
 entrypoint = "app.main:app"
 
 [tool.vercel.scripts]
-# Vercel builds from backend/, so bring the frontend inside the bundle.
-build = "rm -rf frontend && cp -R ../frontend frontend"
+# Vercel builds from backend/, so bring the frontend inside the bundle. Then update the database (production only).
+build = "rm -rf frontend && cp -R ../frontend frontend && python -m app.db"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

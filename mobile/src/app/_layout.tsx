@@ -35,7 +35,7 @@ function Screens() {
   if (signedIn === undefined) return null; // a moment on first open
   return (
     <>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: "fade", animationDuration: 300 }}>
         <Stack.Protected guard={signedIn} redirectTo="/welcome">
           <Stack.Screen name="(tabs)" />

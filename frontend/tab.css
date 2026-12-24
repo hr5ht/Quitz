@@ -1,10 +1,12 @@
-/* A tab or group: back, admin shield and your name up top; the title; the paper bill. */
+/* A tab or group: a torn top with the title and where you stand, mint when you get back and rose when you owe, its round buttons, then the expenses. */
+.tab-body { --stand: var(--mint); } .tab-body.owes { --stand: var(--rose); }
+#settle-sheet { --c: var(--stand); }
 
 .end { flex: 1; justify-content: flex-end; gap: 8px; min-width: 0; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .shield { color: var(--accent); }
-.you-pill { min-width: 0; display: flex; align-items: center; gap: 10px; height: 44px; max-width: 220px; padding: 4px 14px 4px 4px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface-2); font-size: 14px; font-weight: 500; }
-.you-pill .avatar { width: 36px; height: 36px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.you-pill { min-width: 0; display: flex; align-items: center; gap: 10px; height: 44px; max-width: 220px; padding: 4px 14px 4px 5px; border-radius: 99px; border: var(--hair); background: var(--surface); font-size: 15px; font-weight: 600; }
+.you-pill .avatar { width: 34px; height: 34px; font-size: 12px; }
 .you-pill #you-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .you-pill .role { color: var(--muted); font-weight: 400; }
 .you-pill:disabled { opacity: 1; cursor: default; }
@@ -18,81 +20,82 @@
 .dot.neg { background: var(--neg-p); }
 
 
-.demo-note { padding: 10px 14px; border-radius: 12px; border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); color: var(--muted); font-size: 14px; line-height: 1.45; }
+.demo-note { padding: 12px 16px; border-radius: 16px; background: var(--surface-2); color: var(--muted); font-size: 14px; line-height: 1.45; }
 .demo-note b { color: var(--accent); font-weight: 600; }
-/* the bill: a plain receipt (no printer, no logo), what you owe or get back up top, the tab's total at the foot */
-.bill .rcpt-feed { margin-top: 0; }
-.bill .rcpt-feed > .paper { animation: none; }
-.bill-bals { display: none; list-style: none; }
-.paper .bill-bals .pos { color: var(--pos-p); } .paper .bill-bals .neg { color: var(--neg-p); }
-.bill-total { margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--rule); color: var(--paper-2); font-size: 12.5px; }
-.hero-label { display: flex; align-items: center; gap: 8px; color: var(--paper-2); }
-.hero-label .dot.pos { background: var(--pos-p); box-shadow: none; }
-.hero-amount { font-size: 52px; line-height: 1.05; margin-top: 4px; color: var(--paper-ink); font-family: var(--display); font-weight: 800; letter-spacing: -0.04em; }
-.hero-amount small { font-size: .5em; color: var(--paper-2); }
-.pays { list-style: none; margin-top: 12px; border-top: 1px dashed var(--rule); padding-top: 4px; }
-.pay-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
-.pay-row + .pay-row { border-top: 1px dashed var(--rule); }
-.pay-row .avatar { display: none; }
-.pay-row .grow > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pay-row b { font-weight: 400; }
-.pay-row .grow span { font-size: 12px; color: var(--paper-2); }
-.pay-row .amount { font: 400 14px var(--mono); }
-.pays:empty { display: none; } /* no payments, no rule */
-.done { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--pos-p); }
+.bill-bals, .hero-lines { list-style: none; }
+.bill-bals { display: none; }
+.hero-label { display: flex; align-items: center; gap: 8px; }
+.hero-amount { font: 400 50px/1.2 var(--num); }
+.hero-amount small { font-size: .5em; opacity: .75; }
+/* Settle up: a person a row, and the button that settles it */
+.pay-row { display: flex; align-items: center; gap: 14px; min-height: 74px; }
+.pay-row :is(.grow, .grow > *) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pay-row .grow > * { display: block; }
+:is(.pay-row, .bal-row) .avatar { width: 46px; height: 46px; }
+:is(.pay-row, .bal-row, .act-row) b { font-size: 17px; font-weight: 600; }
+.pay-row .grow span { font-size: 14px; color: var(--muted); }
+.pay-row .amount { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pay-row .btn { height: 44px; padding-inline: 20px; font-size: 15px; }
 
-.upi-line { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 6px 0 16px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface); font-size: 14px; }
+.upi-line { display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 9px 0 18px; border-radius: 99px; border: var(--hair); background: var(--surface); box-shadow: var(--lift); font-size: 15px; }
 .upi-line > .i { color: var(--accent); }
 /* no UPI ID yet: the line asks for one, so people who owe you can pay */
-.upi-line.empty { border: 1.5px dashed color-mix(in srgb, var(--accent) 60%, transparent); }
-.upi-line.empty .grow { color: var(--accent); font-family: var(--sans); font-weight: 500; }
+.upi-line.empty .grow { color: var(--accent); font-weight: 600; }
 .upi-line.empty #upi-edit { background: var(--accent); color: var(--accent-text); border-color: transparent; }
 .upi-line .k { color: var(--muted); }
+.upi-line.empty .k { display: none; } .upi-line.empty .grow { text-align: left; }
 .upi-line .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; padding-right: 6px; }
 
 /* expenses */
-.exp-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 12px; border-radius: 14px; text-align: left; }
-.exp-row:hover { background: var(--surface); }
+.exp-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 8px 12px; border-radius: 16px; text-align: left; }
+.exp-row:hover { background: var(--surface-2); }
 .exp-row .grow > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.exp-row .title { font-weight: 500; }
-.exp-row .muted { font-size: 13px; }
+.exp-row .title { font-size: 17px; font-weight: 600; }
+.exp-row .muted { font-size: 14px; }
 .exp-row .v { display: grid; justify-items: end; gap: 2px; text-align: right; }
-.exp-row .amount { font: 700 20px var(--display); }
-.exp-row .v > span { font-size: 12px; color: var(--muted); }
+.exp-row .amount { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.exp-row .v > span { font-size: 14px; color: var(--muted); }
 .exp-row .v > span.pos { color: var(--owed); } .exp-row .v > span.neg { color: var(--owe); }
-.tick { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 50%; color: var(--owed); background: color-mix(in srgb, var(--owed) 12%, transparent); }
+.disc { display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 50%; background: var(--surface-3); }
+.disc .i { width: 21px; height: 21px; }
+.disc.food { background: var(--amber); } .disc:is(.travel, .paid) { background: var(--mint); } .disc.stay { background: var(--lilac); } .disc.activities { background: var(--rose); } .disc.shopping { background: var(--sky); }
 
-.fab { position: fixed; z-index: 15; bottom: calc(24px + env(safe-area-inset-bottom)); right: max(20px, calc(50% - var(--w) / 2 + 20px));
-  display: inline-flex; align-items: center; gap: 10px; height: 56px; padding: 0 24px; border-radius: 12px; background: var(--ink); color: var(--ink-text);
-  font-weight: 600; box-shadow: 0 4px 0 var(--edge), 0 14px 24px -12px rgb(23 21 15 / .5); animation: fade .3s var(--ease); transition: transform .15s, box-shadow .15s; }
-/* the same key press as the other green buttons: lifts on hover, sinks onto its edge when pressed */
-.fab:hover { transform: translateY(-1px); box-shadow: 0 5px 0 var(--edge), 0 16px 26px -12px rgb(23 21 15 / .5); }
-.fab:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--edge), 0 8px 16px -12px rgb(23 21 15 / .5); }
+/* the main button: across the bottom on a phone, in the expenses' corner on a computer */
+.fab { position: fixed; z-index: 15; bottom: calc(14px + env(safe-area-inset-bottom)); left: 50%; width: min(100% - 40px, 640px); translate: -50%;
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 56px; padding: 0 24px; border-radius: 16px; background: var(--ink); color: var(--ink-text);
+  font-size: 17px; font-weight: 600; box-shadow: 0 12px 24px -12px rgb(6 48 47 / .5); animation: fade .3s var(--ease); transition: transform .15s, background .2s; }
+.fab:hover { background: var(--accent); }
+.fab:active { transform: scale(.98); }
 .fab .i { stroke-width: 2; }
 
 /* rows inside sheets: balances, activity, admin people, an expense's split */
-.list > li { display: flex; align-items: center; gap: 12px; padding: 12px; }
+.list > li { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
 .list > li .grow > * { display: block; }
 .list > li .muted { font-size: 13px; }
 .list > li .row { gap: 6px; }
-.list .amount { font: 700 18px var(--display); }
+.list .amount { font-size: 17px; font-weight: 600; }
 .list .amount.pos { color: var(--owed); } .list .amount.neg { color: var(--owe); }
-.bal-row { display: grid !important; gap: 8px; }
-.bal-main { display: flex; align-items: center; gap: 12px; }
-.bal-detail { list-style: none; display: grid; gap: 4px; padding-left: 48px; font-size: 13px; color: var(--muted); }
-.bal-detail li { display: flex; justify-content: space-between; }
-.bal-detail .amount { font: 13px var(--mono); }
+/* Balances: where each person stands, with a bar from the middle, then who gives whom */
+.bal-row { display: flex; flex-wrap: wrap; align-items: center; align-content: start; gap: 6px 14px; }
+.bal-row .grow b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bal-row .dv { display: block; max-width: 220px; margin-top: 8px; height: 6px; background: var(--surface-2); }
+.bal-row .dv i.pos { background: var(--mint); } .bal-row .dv i.neg { background: var(--rose); }
+.bal-row .v { display: grid; justify-items: end; }
+.bal-row .v small { font-size: 14px; color: var(--muted); }
+.bal-row .v strong { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bal-line { display: flex; gap: 12px; width: 100%; padding-left: 60px; font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.act-row { display: flex; align-items: center; gap: 14px; min-height: 66px; }
+.act-row .grow > * { display: block; overflow-wrap: anywhere; }
+.act-row .muted { font-size: 14px; }
+.tab-body #activity .day { padding: 12px 4px 0; } .tab-body #activity .day:first-child { padding-top: 0; }
 #exp-detail .hero-amount { color: var(--text); font-size: 48px; }
-.danger-zone { padding-top: 16px; border-top: 1px dashed var(--line-2); }
-
-/* who are you */
+.danger-zone { padding-top: 16px; border-top: 1px solid var(--line-2); }
 
 /* the expense form */
-.amount-input { width: 100%; border: 0; border-bottom: 1px solid var(--line-2); background: transparent; outline: none; padding: 4px 0 10px; font-size: 56px; line-height: 1.1; }
-.amount-input:focus { border-color: var(--accent); }
+.amount-input { width: 100%; border: 0; background: transparent; outline: none; padding: 4px 0; font-size: 50px; line-height: 1.2; text-align: center; }
 .amount-input::placeholder { color: var(--dim); }
 /* trips: category chips in the expense form, and the budget bar: the same pill as the UPI line, filling up as you spend */
-.budget-bar { position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px; width: 100%; height: 52px; padding: 0 6px 0 16px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface); color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.budget-bar { position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px; width: 100%; height: 54px; padding: 0 9px 0 18px; border-radius: 99px; border: var(--hair); background: var(--surface); box-shadow: var(--lift); color: inherit; font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
 .budget-bar > :not(.fill) { position: relative; }
 .budget-bar .fill { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--accent) 16%, transparent); border-right: 2px solid var(--accent); transition: width .5s cubic-bezier(.2,.8,.2,1); }
 .budget-bar > .i { color: var(--accent); }
@@ -101,28 +104,27 @@
 .budget-bar .v { font-size: 13px; color: var(--muted); }
 .budget-bar.over .fill { background: color-mix(in srgb, var(--owe) 18%, transparent); border-color: var(--owe); }
 .budget-bar.over .grow, .budget-bar.over > .i { color: var(--owe); }
-.budget-bar.empty { border: 1.5px dashed color-mix(in srgb, var(--accent) 60%, transparent); }
 .budget-bar.empty .fill { display: none; }
 .budget-bar.empty .grow { color: var(--accent); font-weight: 500; }
 .budget-bar.empty #budget-edit { background: var(--accent); color: var(--accent-text); border-color: transparent; }
 @media (prefers-reduced-motion: reduce) { .budget-bar .fill { transition: none; } }
 @media (max-width: 430px), (min-width: 1024px) { .budget-bar .k { display: none; } } /* narrow bar: room for the amounts */
-@media (min-width: 1024px) { .budget-bar { order: -1; } } /* desktop: top of the left column, the UPI line lives in the header there */
 .cats label > span { padding: 0 14px 0 12px; }
 .cats .i { width: 16px; height: 16px; color: var(--muted); }
-.segmented { display: flex; padding: 4px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line-2); }
+.segmented { display: flex; padding: 3px; border-radius: 99px; border: var(--hair); background: var(--surface-2); }
 .segmented label { flex: 1; cursor: pointer; }
 .segmented input { position: absolute; opacity: 0; pointer-events: none; }
-.segmented span { display: grid; place-items: center; height: 38px; border-radius: 9px; font-size: 14px; color: var(--muted); transition: background .2s, color .2s; }
-.segmented input:checked + span { background: var(--ink); color: var(--ink-text); font-weight: 500; }
+.segmented span { display: grid; place-items: center; height: 44px; border-radius: 99px; font-size: 15px; font-weight: 600; color: var(--muted); transition: background .2s, color .2s; }
+.segmented input:checked + span { background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgb(6 48 47 / .18); }
+.segmented input:focus-visible + span { outline: 2px solid var(--accent); }
 .exact-row { display: flex; align-items: center; gap: 12px; }
 .exact-row span { flex: 1; }
-.exact-row .exact { width: 120px; height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface); outline: none; text-align: right; }
+.exact-row .exact { width: 120px; height: 48px; padding: 0 14px; border-radius: 14px; border: 1px solid #8fa3a3; background: var(--surface); outline: none; text-align: right; }
 .exact-row .exact:focus { border-color: var(--accent); }
 .exact-row .gets { flex: none; font: 13px var(--mono); color: var(--muted); }
 .exact-row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #shares-rows output { font-size: 18px; }
-.offline-note { padding: 12px 14px; border-radius: 12px; border: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent); font-size: 14px; line-height: 1.45; color: var(--muted); }
+.offline-note { padding: 12px 24px; font-size: 14px; line-height: 1.45; color: var(--muted); }
 #recap-body canvas { display: block; width: 100%; height: auto; border-radius: 16px; }
 
 .qr { margin: 0 auto; border-radius: 16px; background: #fff; padding: 12px; width: 240px; height: 240px; }
@@ -130,76 +132,102 @@
 /* closed: nothing that changes it */
 .ended .live-only { display: none !important; }
 .meta .dot { margin-top: 8px; }
-.menu-row .count { font: 13px var(--mono); color: var(--muted); }
 .tab-page .day { padding-inline: 12px; }
 
-/* The tab page's bill: a soft card, not paper. Your state (green: you get back, red: you owe) shows as a chip and a glow from the corner,
-   and on desktop everyone's balance is a bar from the middle, like the budget bar. The saved image and the landing page keep the receipt */
-main.tab-page .bill { --tone: var(--muted); --paper-ink: var(--text); --paper-2: var(--muted); --rule: var(--line); --pos-p: var(--accent); --neg-p: var(--owe); }
-main.tab-page .bill:has(#hero-dot.pos) { --tone: var(--accent); }
-main.tab-page .bill:has(#hero-dot.neg) { --tone: var(--owe); }
-main.tab-page .bill .rcpt-feed { filter: none; padding-bottom: 0; }
-main.tab-page .bill .paper { mask: none; border-radius: 20px; padding: 22px; font-family: var(--sans); font-size: 14px;
-  border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--line-2));
-  background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--tone) 20%, transparent), transparent 60%), var(--surface);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent), 0 18px 40px -24px color-mix(in srgb, var(--tone) 45%, transparent); }
-main.tab-page .bill .hero-label { align-self: flex-start; display: inline-flex; padding: 5px 12px 5px 10px; border-radius: 99px; font-size: 13px; font-weight: 600;
-  color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 25%, transparent); }
-main.tab-page .bill .hero-label .dot { background: var(--tone); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 22%, transparent); }
-main.tab-page .bill .hero-amount { margin-top: 10px; }
-main.tab-page .bill .settle-btn { margin-top: 16px; width: 100%; gap: 8px; }
-main.tab-page .bill:has(#hero-dot.pos) .settle-btn { background: var(--surface-2); color: var(--text); box-shadow: none; border: 1px solid var(--line-2); } /* you're owed: a quieter look */
-main.tab-page .bill .done { padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 10%, transparent); font-weight: 500; }
-/* everyone's balance (desktop) */
-main.tab-page .bill .bill-bals { border-top: 1px solid var(--line); }
-main.tab-page .bill .bill-bals .l { display: grid; grid-template-columns: minmax(0, 1fr) 34% 92px; align-items: center; gap: 12px; padding: 6px 0; }
-main.tab-page .bill .bill-bals .bal-who { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text); }
-main.tab-page .bill .bill-bals .bal-who > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-main.tab-page .bill .bill-bals .avatar { width: 26px; height: 26px; font-size: 10px; }
-main.tab-page .bill .bill-bals .l > :last-child { text-align: right; font: 500 12.5px var(--mono); color: var(--muted); }
-main.tab-page .bill .bill-bals .l > .pos { color: var(--accent); } main.tab-page .bill .bill-bals .l > .neg { color: var(--owe); }
+/* The coloured top. On a phone the bar, the title and the amount read as one block; on a computer it heads a card of its own */
+/* gone, no signal, or members only */
+main#gone.page { padding-top: clamp(40px, 16vh, 140px); align-content: start; }
+#gone > * { width: min(100%, 380px); margin-inline: auto; }
+#gone .head { justify-items: center; text-align: center; }
+#gone h1 { font-size: 32px; }
+#gone .disc { width: 72px; height: 72px; margin-bottom: 8px; } #gone .disc .i { width: 32px; height: 32px; }
+.tab-body:has(#gone:not([hidden])) > .top .end { display: none; }
+#who-dialog.gate .sheet-head [data-close] { display: none; } /* nothing behind it to close to */
+#form-payer { text-align: center; font-size: 16px; }
+.done, .meta { text-wrap: balance; }
+main.tab-page .bill { text-align: center; }
+main.tab-page .bill .rcpt-feed { filter: none; }
+main.tab-page .bill .paper { padding: 0; mask: none; background: none; color: inherit; font-size: 16px; line-height: 1.5; }
+.stand { padding: 20px 24px 32px; background: var(--stand); mask: var(--tear); }
+main.tab-page .bill :is(.hero-label, .done) { display: flex; justify-content: center; }
+main.tab-page .bill .hero-label .dot, main.tab-page .bill .done .i { display: none; }
+.hero-lines b { font-weight: 700; }
+.bill-total { margin-top: 6px; font-size: 14px; }
+.tiles { position: relative; display: flex; justify-content: center; gap: 4px; margin-top: 4px; }
+.tile { flex: 0 1 92px; min-width: 0; display: grid; justify-items: center; gap: 8px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.tile-ic { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: var(--c); transition: transform .15s; }
+/* each one the colour of what it opens */
+.tile { --c: var(--mint); } .tile:nth-child(2) { --c: var(--lilac); } .tile:nth-child(3) { --c: var(--amber); } .tile:nth-child(4) { --c: var(--sky); }
+.tile-ic .i { width: 22px; height: 22px; }
+.tile:hover .tile-ic { transform: translateY(-2px); } .tile:active .tile-ic { transform: scale(.95); }
+/* everyone's balance (desktop): a bar from the middle, right for who gets back, left for who owes */
+.bill-bals .l { display: grid; grid-template-columns: minmax(0, 1fr) 30% 92px; align-items: center; gap: 12px; padding: 6px 0; font-size: 15px; text-align: left; }
+.bill-bals .bal-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+main.tab-page .bill .bill-bals .bal-who { color: inherit; }
+.bill-bals .bal-who > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+main.tab-page .bill .bill-bals .avatar { width: 28px; height: 28px; font-size: 10px; color: var(--text); }
+main.tab-page .bill .bill-bals .avatar.you { color: var(--ink-text); }
+.bill-bals .l > :last-child { text-align: right; font-weight: 600; color: var(--muted); }
+.bill-bals .l > .pos { color: var(--owed); } .bill-bals .l > .neg { color: var(--owe); }
 .dv { position: relative; height: 8px; border-radius: 99px; background: var(--surface-2); }
-.dv::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--line-2); }
 .dv i { position: absolute; top: 0; bottom: 0; border-radius: 99px; transition: width .5s cubic-bezier(.2,.8,.2,1); }
-.dv i.pos { left: 50%; background: var(--accent); }
-.dv i.neg { right: 50%; background: var(--owe); }
-main.tab-page .bill .bill-total { border-top: 1px solid var(--line); font-family: var(--mono); font-size: 12.5px; }
+.dv i.pos { left: 50%; background: var(--mint); }
+.dv i.neg { right: 50%; background: var(--rose); }
 @media (prefers-reduced-motion: reduce) { .dv i { transition: none; } }
+@media (max-width: 1023px) {
+  .tab-body:not(:has(#gone:not([hidden]))) > .top { min-height: 68px; margin-bottom: -68px; padding: 8px 12px 16px; border: 0; background: color-mix(in srgb, var(--stand) 78%, transparent); mask: var(--tear); }
+  .tab-body:not(:has(#gone:not([hidden]))) > .top :is(.icon-btn, .you-pill) { background: rgb(255 255 255 / .5); }
+  .tab-body > .top .you-pill .role { color: inherit; }
+  /* on a tablet the coloured top runs the whole width, and what's under it keeps a readable column */
+  .tab-body { --side: max(20px, (100% - 640px) / 2); }
+  main.tab-page { max-width: none; padding: 0 0 120px; gap: 0; }
+  /* the page fades out behind Add expense. On the body: .page animates in, which would pin a fixed layer to the page's end instead of the screen's */
+  .tab-body:has(#content:not([hidden]))::after { content: ""; position: fixed; z-index: 14; inset: auto 0 0; height: calc(108px + env(safe-area-inset-bottom)); background: linear-gradient(#fff0, var(--bg) 45%); pointer-events: none; }
+  .tab-body.ended::after { display: none; }
+  main.tab-page > .head { justify-items: center; gap: 4px; padding: 64px 24px 0; background: var(--stand); text-align: center; }
+  main.tab-page > .head h1 { font-size: 24px; line-height: 1.2; }
+  main.tab-page > .head .meta { color: inherit; }
+  main.tab-page > .head .dot { display: none; }
+  main.tab-page > .head .demo-note { margin-top: 8px; background: rgb(255 255 255 / .5); color: inherit; }
+  main.tab-page:has(> #content[hidden]) > .head { padding-bottom: 34px; mask: var(--tear); }
+  /* notes between the title and the bill sit on the same colour */
+  main.tab-page:not(:has(> #content[hidden])) > :is(.offline-note, .error, .card) { padding: 12px 24px; border: 0; border-radius: 0; box-shadow: none; background: var(--stand); color: inherit; text-align: center; }
+  main.tab-page > .card .muted { color: inherit; } main.tab-page > .card .w5 { text-align: left; } main.tab-page > .card .sq-ic { background: #ffffff; }
+  main.tab-page > .error:not(:empty) { padding: 12px 24px; }
+  .stand { padding-top: 12px; }
+  main.tab-page #content > .col > :not(.bill, .tiles) { margin-inline: var(--side); }
+  main.tab-page .budget-bar { width: auto; }
+  main.tab-page #content > .col-r > .exp-paper { margin: 8px calc(var(--side) - 12px) 0; }
+  .exp-paper .sec-title { padding-inline: 12px; }
+  .exp-paper .empty { margin-inline: 12px; }
+}
 
-/* Settle up sheet: the total up top, glowing in your state's colour, then a tile per person */
-#settle-sheet .settle-sum { --tone: var(--owe); display: grid; gap: 2px; padding: 18px 18px 16px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--line));
-  background: radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--tone) 22%, transparent), transparent 65%), var(--surface-2); }
-#settle-sheet .settle-sum.pos { --tone: var(--accent); }
-#settle-sheet .settle-sum .k { color: var(--tone); font-size: 13px; font-weight: 600; }
-#settle-sheet .settle-sum b { font: 800 40px/1.1 var(--display); letter-spacing: -0.04em; }
-#settle-sheet .settle-sum span:last-child { color: var(--muted); font-size: 13px; }
-#settle-sheet .pays { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-#settle-sheet .pay-row { padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2); }
-#settle-sheet .pay-row + .pay-row { border-top: 1px solid var(--line); }
-#settle-sheet .pay-row .avatar { display: inline-grid; width: 40px; height: 40px; }
-#settle-sheet .pay-row .grow { min-width: 0; }
-#settle-sheet .pay-row b { font-weight: 600; }
-#settle-sheet .pay-row .grow span { color: var(--muted); }
-#settle-sheet .pay-row .amount { font: 600 15px var(--mono); }
-#settle-sheet .pay-row .btn { padding-inline: 16px; }
-
-/* Share: the join code on a card, big and spaced so it reads out loud; dimmed and struck through while switched off */
-.code-card { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; padding: 16px 16px 14px; border-radius: 18px;
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); background: radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 65%), var(--surface-2); }
-.code-card .k { grid-column: 1 / -1; font-size: 13px; font-weight: 600; color: var(--accent); }
-.code-big { font: 700 34px/1.15 var(--mono); letter-spacing: .14em; }
-.code-sub { grid-column: 1; font-size: 13px; color: var(--muted); }
-.code-card #copy-code { grid-row: 2; grid-column: 2; }
-.code-switch { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; cursor: pointer; }
-.code-switch input { appearance: none; flex: none; width: 40px; height: 24px; border-radius: 99px; background: var(--surface-3); position: relative; cursor: pointer; transition: background .2s; }
-.code-switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text); transition: transform .2s; }
-.code-switch input:checked { background: var(--accent); }
-.code-switch input:checked::after { transform: translateX(16px); background: var(--accent-text); }
-.code-switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.code-card.off { --accent: var(--muted); }
-.code-card.off .code-big { color: var(--dim); text-decoration: line-through; text-decoration-thickness: 2px; }
+/* Share: the link first, then the code a letter to a box so it reads out loud, then what to save */
+.link-row { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 9px 0 18px; border-radius: 99px; border: var(--hair); background: #f7fafa; }
+.link-row .i { color: var(--accent); }
+.link-row .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.code-card { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 12px; padding: 18px; border-radius: 24px; border: var(--hair); box-shadow: var(--lift); }
+.code-sub { display: block; font-size: 14px; color: var(--muted); }
+.code-big { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.code-big i { display: grid; place-items: center; height: 54px; border-radius: 14px; background: #def5ef; font: 800 24px/1 var(--sans); }
+.code-big i:nth-child(3) { margin-right: 6px; } .code-big i:nth-child(4) { margin-left: 6px; }
+.code-switch { display: flex; align-items: center; gap: 12px; width: 100%; padding-top: 14px; border-top: var(--hair); font-size: 15px; cursor: pointer; }
+.code-card.off .code-big i { background: var(--surface-2); color: var(--dim); }
+.saves { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.save { display: grid; justify-items: start; align-content: start; gap: 2px; padding: 16px; border-radius: 24px; border: var(--hair); text-align: left; transition: background .2s, border-color .2s; }
+.save:hover { background: #f7fafa; border-color: var(--line-2); }
+.save .disc { margin-bottom: 10px; }
+.save b { font-weight: 600; }
+.save > span:last-child { font-size: 14px; line-height: 1.35; color: var(--muted); }
 
 /* Admin: a person's name is the button that changes it. Long names and UPI IDs wrap instead of running under the buttons */
 #admin-members .grow { min-width: 0; overflow-wrap: anywhere; }
 #admin-members .name-btn { display: flex; align-items: center; gap: 8px; padding: 8px 0 2px; text-align: left; }
 .name-btn .i { width: 14px; height: 14px; color: var(--muted); }
+
+/* a phone on its side: Add expense is a small button in the corner, so the list stays in view */
+@media (max-width: 1023px) and (max-height: 480px) {
+  .fab { left: auto; right: 20px; width: auto; height: 50px; translate: none; }
+  .tab-body:has(#content:not([hidden]))::after { display: none; }
+}
+@media (max-width: 359px) { .list .amount { font-size: 15px; } .tile { font-size: 13px; } .pay-row { gap: 8px; } .pay-row .avatar { width: 36px; height: 36px; } .pay-row .btn { padding-inline: 11px; } .pay-row .amount { font-size: 15px; } }

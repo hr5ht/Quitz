@@ -6,8 +6,8 @@
     "version": "2.1.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
-    "backgroundColor": "#ffffff",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0a1413",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.quicktab.mobile",

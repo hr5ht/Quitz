@@ -3,21 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f5f0e6">
-  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light">
   <title>Open a tab · quitz</title>
   <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
   <script src="/static/theme.js"></script>
-  <link rel="preload" href="/static/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/figtree-800.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/common.js" defer></script>
   <script src="/static/new.js" defer></script>
 </head>
 <body>
 <header class="top new-top">
-  <a href="/" class="btn small home-btn"><svg class="i sm"><use href="/static/icons.svg#chevleft"/></svg>Home</a>
-  <a href="/" class="logo"><img class="logo-mark logo-light" src="/static/logo.svg" alt="" width="28" height="28"><img class="logo-mark logo-ink" src="/static/logo-ink.svg" alt="" width="28" height="28">quitz</a>
-  <div class="row"><button type="button" class="theme-toggle" aria-label="Dark theme" aria-pressed="false"><svg class="i i-moon" aria-hidden="true"><use href="/static/icons.svg#moon"/></svg><svg class="i i-sun" aria-hidden="true"><use href="/static/icons.svg#sun"/></svg></button><button class="btn ink small top-go" type="submit" form="create" id="top-go" hidden>Open tab<svg class="i sm"><use href="/static/icons.svg#arrow"/></svg></button></div>
+  <a href="/" class="icon-btn home-btn" aria-label="Home"><svg class="i"><use href="/static/icons.svg#chevleft"/></svg></a>
+  <a href="/" class="logo"><img class="logo-mark" src="/static/logo-ink.svg" alt="" width="28" height="28">quitz</a>
+  <div class="row"><button class="btn ink small top-go" type="submit" form="create" id="top-go" hidden>Open tab<svg class="i sm"><use href="/static/icons.svg#arrow"/></svg></button></div>
 </header>
 
 <main class="page duo">
@@ -76,8 +76,7 @@
     <button class="btn ink block" type="submit">Open tab<svg class="i"><use href="/static/icons.svg#arrow"/></svg></button>
   </form>
     <section id="created" class="stack-lg" hidden>
-    <span class="done-ic"><svg class="i lg"><use href="/static/icons.svg#check"/></svg></span>
-    <div class="head"><p class="eyebrow">Tab opened</p><h1>Send this link to the group</h1></div>
+    <div class="head"><span class="done-ic"><svg class="i lg"><use href="/static/icons.svg#check"/></svg></span><p class="eyebrow">Tab opened</p><h1>Send this link to the group</h1></div>
     <div class="linkbox mono" id="share-link"></div>
     <p class="muted small-text" id="created-note"></p>
     <div class="row two">
@@ -91,7 +90,7 @@
     <div class="stack">
     <div class="slip rcpt" id="slip">
       <div class="rcpt-feed"><div class="paper">
-        <p class="rcpt-brand"><img class="logo-ink" src="/static/logo-ink.svg" alt="" width="22" height="22"><img class="logo-light" src="/static/logo.svg" alt="" width="22" height="22">quitz</p>
+        <p class="rcpt-brand"><img src="/static/logo-ink.svg" alt="" width="22" height="22">quitz</p>
         <p class="rcpt-sub">Split it. Settle it. Call it quits.</p>
         <hr>
         <div class="l"><span class="k-l">No.</span><span>#new-tab</span></div>

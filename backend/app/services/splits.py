@@ -1,3 +1,4 @@
+import hashlib
 import hmac
 import json
 import secrets
@@ -6,6 +7,7 @@ from urllib.parse import quote, urlencode
 
 from fastapi import HTTPException
 
+from ..core import config
 from ..core.config import CODE_ALPHABET, DEMO, DEMO_TTL, GRACE, IST, TRIP_SETTLE, TTL
 from ..core.security import admin_token, enc, hash_password
 from ..utils import now
@@ -13,7 +15,7 @@ from . import money
 
 
 def group_member(con, s, user):
-    """Your member id in a group, or None."""
+    """Your account's member id in a split, or None."""
     m = user and con.execute("SELECT id FROM members WHERE split_id = ? AND user_id = ?", (s["id"], user["id"])).fetchone()
     return m["id"] if m else None
 
@@ -28,13 +30,20 @@ def sweep_demos(con):
                        (DEMO, now() - DEMO_TTL)).rowcount
 
 
+def members_only(s):
+    """Groups and trips, but for the one trip from before (OPEN_TRIP)."""
+    return bool(s["owner_user_id"] or s["ends_on"]) and hashlib.sha256(s["slug"].encode()).hexdigest() != config.OPEN_TRIP
+
+
 def load_split(con, slug, ended_ok=False, user=None):
     s = con.execute("SELECT * FROM splits WHERE slug = ?", (slug,)).fetchone()
     if not s or s["expires_at"] + GRACE < now() or is_old_demo(s):
         raise HTTPException(404, "Tab not found or expired")
-    # Groups are private. Only a route that passes the signed-in user can reach one, and only as a member,
-    # so a route that forgets about groups refuses them instead of leaking one.
-    if s["owner_user_id"] and not group_member(con, s, user):
+    # Groups and trips are private. Only a route that passes the signed-in user can reach one, and only
+    # as a member, so a route that forgets about them refuses instead of leaking one.
+    if members_only(s) and not user:  # 401, not 404: a phone whose sign in lapsed keeps its copy and unsent expenses
+        raise HTTPException(401, "This is for its members only. Sign in to the quitz app to open it.")
+    if members_only(s) and not group_member(con, s, user):
         raise HTTPException(404, "Tab not found or expired")
     if not ended_ok and s["expires_at"] < now():
         raise HTTPException(410, "This tab is closed, so it can't be changed. Open a new one for new expenses.")
@@ -42,10 +51,12 @@ def load_split(con, slug, ended_ok=False, user=None):
 
 
 def require_admin(s, token, user=None):
-    if s["owner_user_id"]:  # a group's admin is its owner, never "whoever picked the name"
+    if s["owner_user_id"]:  # a group's or trip's admin is its owner, never "whoever picked the name"
         if not user or user["id"] != s["owner_user_id"]:
-            raise HTTPException(403, "Only the group's owner can do that")
+            raise HTTPException(403, "Only its owner can do that")
         return
+    if s["ends_on"]:  # the open trip has no owner to ask, so nobody with its link can delete it, remove people or swap a UPI ID
+        raise HTTPException(403, "That's switched off in this trip, to keep it safe")
     if not s["admin_pw_hash"]:  # a split without passwords: whoever picked the admin's name is the admin
         return
     if not token or not hmac.compare_digest(token, admin_token(s["id"], s["admin_pw_hash"])):
@@ -165,19 +176,24 @@ def create_split(con, body, name=None):
                        (sid, m.name, enc(m.upi_id))).fetchone()["id"] for m in body.members]
     if pw_hash:  # the admin password is also the admin's own member password
         con.execute("UPDATE members SET pw_hash = ? WHERE id = ?", (pw_hash, ids[0]))
-    con.execute("UPDATE splits SET admin_member_id = ?, code = ? WHERE id = ?", (ids[0], None if name == DEMO else new_code(con), sid))
+    con.execute("UPDATE splits SET admin_member_id = ?, code = ? WHERE id = ?", (ids[0], None if trip or name == DEMO else new_code(con), sid))
     log(con, sid, "created", None, {"name": name})
     return slug, admin_token(sid, pw_hash), sid, ids[0]
 
 
-def money_of(con, split_id):
-    """(spent, balances) of a split's live expenses, without loading everything read() returns."""
-    ex = {}
-    for r in con.execute("SELECT e.id, e.paid_by, e.amount_paise, e.kind, sh.member_id, sh.share_paise FROM expenses e "
-                         "JOIN shares sh ON sh.expense_id = e.id WHERE e.split_id = ? AND e.deleted = 0", (split_id,)):
-        ex.setdefault(r["id"], (r["paid_by"], r["amount_paise"], r["kind"], {}))[3][r["member_id"]] = r["share_paise"]
-    spent = sum(a for _, a, kind, _ in ex.values() if kind == "expense")
-    return spent, money.balances(member_ids(con, split_id), [(p, a, sh) for p, a, _, sh in ex.values()])
+def money_of(con, split_ids):
+    """{split id: (spent, balances)} from live expenses, in two queries however many splits."""
+    if not split_ids:
+        return {}
+    marks = ",".join("?" * len(split_ids))
+    members, ex = {i: [] for i in split_ids}, {i: {} for i in split_ids}
+    for m in con.execute(f"SELECT id, split_id FROM members WHERE split_id IN ({marks}) ORDER BY id", split_ids):
+        members[m["split_id"]].append(m["id"])
+    for r in con.execute("SELECT e.id, e.split_id, e.paid_by, e.amount_paise, e.kind, sh.member_id, sh.share_paise FROM expenses e "
+                         f"JOIN shares sh ON sh.expense_id = e.id WHERE e.split_id IN ({marks}) AND e.deleted = 0", split_ids):
+        ex[r["split_id"]].setdefault(r["id"], (r["paid_by"], r["amount_paise"], r["kind"], {}))[3][r["member_id"]] = r["share_paise"]
+    return {i: (sum(a for _, a, kind, _ in ex[i].values() if kind == "expense"),
+                money.balances(members[i], [(p, a, sh) for p, a, _, sh in ex[i].values()])) for i in split_ids}
 
 
 def set_deleted(con, split_id, e, deleted, user=None):

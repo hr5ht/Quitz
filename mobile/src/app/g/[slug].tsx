@@ -5,20 +5,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, ScrollView, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  ExpenseDetail, liveExpenses, PaySheet, payee, payMethod,
+  ExpenseDetail, liveExpenses, payee, payMethod,
   shareCsv, ShareSheet, SummarySheet, type Ctx, type Editing,
 } from "@/components/sheets";
-import { FADE, usePrintRefresh, Anim, Avatar, CAT_LOOK, Disc, Tap, Btn, Icon, T, Tag, Toast, type ToastMsg } from "@/components/ui";
-import { BalancesSheet, Budget, CodeCard, SettleSheet, TabHeader } from "@/components/cards";
+import { Avatar, afterClose, FADE, useRefresh, Anim, CARD, CAT_LOOK, Disc, Empty, Tap, Btn, Icon, MenuRow, Opening, ROW, T, Toast, Torn, type ToastMsg } from "@/components/ui";
+import { AddPeople } from "@/components/people";
+import { BalancesSheet, Budget, CodeCard, SettleSheet, standTint, TabHeader } from "@/components/cards";
 import { ExpenseForm } from "@/components/expense-form";
 import { Who } from "@/components/who";
 import { accountHeaders, claimTab, isSignedIn } from "@/lib/auth";
 import { openTab } from "@/lib/offline";
-import { api, ApiError, calDay, leftText, lifeOf, loadIdentity, money, plural, saveIdentity, tripDates, type Expense, type Identity, type Payment, type Tab } from "@/lib/api";
+import { byDay, api, ApiError, calDay, hasLink, leftText, lifeOf, loadIdentity, money, plural, saveIdentity, tripDates, type Expense, type Identity, type Tab } from "@/lib/api";
 import { guessCat } from "@/lib/sum";
-import { TINT, useTheme } from "@/lib/theme";
+import { deep, TINT, useTheme } from "@/lib/theme";
 
-type SheetName = "balances" | "share" | "form" | "summary" | "recap" | "settle" | null;
+type SheetName = "people" | "balances" | "share" | "form" | "summary" | "settle" | null;
 
 export default function TabScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
@@ -30,11 +31,11 @@ export default function TabScreen() {
   const [loadError, setLoadError] = useState("");
   const [sheet, setSheet] = useState<SheetName>(null);
   const [detail, setDetail] = useState<Expense | null>(null);
-  const [paying, setPaying] = useState<Payment | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const [toast, setToast] = useState<ToastMsg>(null);
-  const [openRow, setOpenRow] = useState<number | null>(null); // the expense showing who is in it
+  const [switching, setSwitching] = useState(false); // a quick tab: back on "Which one is you?"
   const [formKey, setFormKey] = useState(0); // new key per opening: the form starts fresh
+  const hideToast = useCallback(() => setToast(null), []); // the same one every time, or each reload starts the toast's 5 seconds again
   const latest = useRef<Tab | null>(null);
   const idRef = useRef<Identity>({});
 
@@ -43,7 +44,7 @@ export default function TabScreen() {
     setIdentityState(next);
     saveIdentity(slug, next);
     // Signed in, who you are here goes on your account too, so the tab is on your Home everywhere.
-    if (next.me != null && !latest.current?.group) isSignedIn().then((yes) => yes && claimTab(slug, next).catch(() => {}));
+    if (next.me != null && !latest.current?.private) isSignedIn().then((yes) => yes && claimTab(slug, next).catch(() => {}));
   }, [slug]);
 
   const load = useCallback(async () => {
@@ -56,28 +57,30 @@ export default function TabScreen() {
       return d;
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
-        setLoadError("Tabs are deleted a day after they close, or the link is wrong.");
+        setLoadError("It was deleted after it closed, or the link is wrong.");
         if (latest.current?.expenses.some((e) => e.waiting)) setData((latest.current = null)); // the last unsent expense was removed
       }
       else if (!latest.current) setLoadError((err as Error).message);
     }
   }, [slug, setIdentity]);
-  const refresh = usePrintRefresh(load, insets.top + 52);
+  const refresh = useRefresh(load, insets.top + 52);
 
   // Opening a link saves the tab on this phone once it loads, so it's in My tabs even before you pick a name.
   // A link that doesn't exist is never saved (and dropped if it was). No signal: this phone's last copy.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on open; state is set after the request
-    Promise.all([loadIdentity(slug), load()]).then(([i, d]) => {
-      if (d?.group) i = { me: d.me ?? undefined }; // your account says who you are; nothing kept on this phone
+    Promise.all([loadIdentity(slug), load(), new Promise((r) => setTimeout(r, 900))]).then(([i, d]) => { // long enough to see the coin split, not a flash
+      if (d?.private) i = { me: d.me ?? undefined }; // a trip or group: your account says who you are
+      else if (d?.trip && i.me == null && d.me != null) i = { ...i, me: d.me }; // a trip from before trips were private. A quick tab isn't tied to accounts: it asks
+      else if (d && hasLink(d) && !i.picked && !i.token) i = { adminToken: i.adminToken }; // asks "Which one is you?"
       if (d?.signedOut) i = {};
       idRef.current = i;
       setIdentityState(i);
-      if (d?.group) return;
+      if (d?.group) return; // groups aren't kept on this phone; trips are, for when there's no signal
       if (!d) return; // gone (openTab forgot it), or no signal the first time
       saveIdentity(slug, i);
       // Opening a tab signed in ties it to your account: tabs you made, opened from a link, or had from before.
-      if (i.me != null) isSignedIn().then((yes) => yes && claimTab(slug, i).catch(() => {}));
+      if (i.me != null && !d.private) isSignedIn().then((yes) => yes && claimTab(slug, i).catch(() => {}));
     });
 
   }, [slug, load]);
@@ -92,18 +95,18 @@ export default function TabScreen() {
   if (loadError && !data) {
     return (
       <SafeAreaView className="flex-1 bg-bg">
-        {/* Padding lives on an inner view: SafeAreaView sets its own and overrides className padding. */}
-        <Anim entering={FADE} className="gap-4 px-5 pt-16">
-          <Tag>{loadError.startsWith("Tabs are") ? "not found" : "error"}</Tag>
-          <T className="text-[32px] font-bold leading-9">{loadError.startsWith("Tabs are") ? "Tab not found" : "This tab didn't load"}</T>
-          <T className="leading-6 text-muted">{loadError}</T>
-          <Btn variant="ink" title="Back to my tabs" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} />
-        </Anim>
+        <View className="flex-1 justify-center">
+          <Empty icon={loadError.startsWith("It was") ? Icon.Trash : Icon.History} tint={TINT.grey} title={loadError.startsWith("It was") ? "Not here any more" : "It didn't load"}>{loadError}</Empty>
+        </View>
+        <View className="gap-2.5 px-6 pb-4">
+          {!loadError.startsWith("It was") && <Btn variant="ink" title="Try again" onPress={() => { setLoadError(""); load(); }} />}
+          <Btn variant={loadError.startsWith("It was") ? "ink" : "plain"} title="Back to Home" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} />
+        </View>
       </SafeAreaView>
     );
   }
   if (!data || !identity) {
-    return <SafeAreaView className="flex-1 bg-bg"><View className="px-5 pt-16"><Tag live>loading</Tag></View></SafeAreaView>;
+    return <View className="flex-1 bg-bg"><StatusBar style="light" /><Opening /></View>;
   }
 
   const member = (id: number) => data.members.find((m) => m.id === id);
@@ -113,8 +116,9 @@ export default function TabScreen() {
   const known = !!member(identity.me!) && (!data.protected || data.ended || !!identity.token);
   const isAdmin = identity.me === data.admin_id && (!!identity.adminToken || data.open_admin);
 
-  if (!known) {
-    return <Who slug={slug} data={data} identity={identity} setIdentity={setIdentity} reload={load} />;
+  if (!known || switching) {
+    return <Who slug={slug} data={data} identity={identity} reload={load} onCancel={known ? () => setSwitching(false) : undefined}
+      setIdentity={(i) => { setSwitching(false); setIdentity({ ...i, picked: true }); }} />;
   }
 
   // Every change carries this phone's sessions: the member one (protected tabs) and the admin one.
@@ -126,7 +130,7 @@ export default function TabScreen() {
     try {
       return await api(method, base + sub, body, headers);
     } catch (err) {
-      if ((err as ApiError).status === 401) setIdentity({}); // session no longer valid: back to "Who are you?"
+      if ((err as ApiError).status === 401 && !latest.current?.private) setIdentity({}); // session no longer valid: back to "Who are you?"
       throw err;
     }
   };
@@ -134,7 +138,7 @@ export default function TabScreen() {
     try {
       return await call(method, sub, body);
     } catch (err) {
-      if ((err as ApiError).status === 403) {
+      if ((err as ApiError).status === 403 && !latest.current?.private) {
         setIdentity({}); // back to "Which one is you?", which asks for the password
         throw new Error("Your admin session ended. Pick your name and enter the password again.");
       }
@@ -179,6 +183,7 @@ export default function TabScreen() {
     setSheet("form");
   };
 
+  const tint = deep(standTint(data.balances[me.id] || 0));
   const sub = data.group ? `Group, ${people}` : data.ended ? `${trip}Closed` : data.trip ? `${trip}${people}` : `${leftText(hours)} · ${people}`;
 
   return (
@@ -189,24 +194,24 @@ export default function TabScreen() {
         refreshControl={refresh.control}
       >
         {/* pulled down, the header's colour goes on above it */}
-        <View className="absolute left-0 right-0 bg-ink" style={{ top: -1000, height: 1001 }} />
+        <View className="absolute left-0 right-0" style={{ top: -1000, height: 1001, backgroundColor: tint }} />
         <TabHeader key={me.id} c={c} top={insets.top + 52} onSettleUp={() => setSheet("settle")} onBalances={() => setSheet("balances")} onShare={() => setSheet("share")} />
-        <View className="gap-4 px-6 pt-5">
+        <View className="gap-3 px-4 pt-5">
         {data.name.endsWith("(demo)") && (
-          <View className="rounded-2xl bg-surface-2 p-4">
+          <View className="rounded-2xl border border-line bg-surface p-4">
             <T className="text-sm leading-5 text-muted"><T className="text-sm font-semibold text-accent">Demo tab.</T> Sample data: add, edit or delete expenses, settle up, share it. It stays open 48 hours, turns read-only for a day, and is deleted after 72 hours.</T>
           </View>
         )}
 
         {!!unsent && (
-          <View accessibilityLiveRegion="polite" className="rounded-2xl border border-dashed p-3.5" style={{ borderColor: `${colors.accent}99` }}>
+          <View accessibilityLiveRegion="polite" className="rounded-2xl border border-line bg-surface px-4 py-3.5">
             <T className="text-sm leading-5 text-muted">{unsent}</T>
           </View>
         )}
 
         {data.ended && (
-          <View className="gap-3 rounded-2xl border border-line bg-surface p-5">
-            <T className="text-[22px] font-bold">This tab closed {when(data.expires_at)}</T>
+          <View className="gap-3 rounded-3xl border border-line bg-surface p-5">
+            <T className="text-[22px] font-bold">It closed {when(data.expires_at)}</T>
             <T className="text-sm leading-5 text-muted">Nothing can be added now. Save the summary before {when(data.deletes_at)}, when it's deleted for good.</T>
             <View className="flex-row gap-2.5">
               <Btn className="flex-1" title="Save image" onPress={() => setSheet("summary")} />
@@ -220,49 +225,35 @@ export default function TabScreen() {
 
         {/* a trip from its last day on: where the money went, as a receipt to share */}
         {data.trip && live.length > 0 && (data.ended || calDay(data.trip.ends_on) <= new Date()) && (
-          <Tap accessibilityRole="button" accessibilityLabel="Trip recap" onPress={() => setSheet("recap")}
-            className="h-14 flex-row items-center gap-2.5 rounded-xl border border-line-2 bg-surface pl-4 pr-1.5">
-            <Icon.Receipt color={colors.accent} size={18} />
-            <T className="flex-1 text-[14px] font-semibold" numberOfLines={1}>Trip recap</T>
-            <T mono className="text-[12px] text-muted">{plural(live.length, "expense")}</T>
-            <View className="h-10 justify-center rounded-lg border border-line-2 bg-surface-2 px-3.5"><T className="text-sm font-semibold">View</T></View>
-          </Tap>
+          <MenuRow icon={Icon.Receipt} tint={TINT.amber} title="Trip summary" sub="Where it went and who pays whom" onPress={() => setSheet("summary")} />
         )}
 
         </View>
 
         <Anim entering={FADE} className="pt-2">
           {shown.length === 0 ? (
-            <View className="mx-6 mt-3 items-center gap-2 rounded-2xl bg-surface-2 px-6 py-8">
-              <Disc icon={Icon.Receipt} tint={TINT.mint} size={56} />
-              <T className="pt-2 text-[20px] font-bold">No expenses yet</T>
-              <T className="text-center text-sm leading-5 text-muted">Add what you paid for, and quitz splits it between everyone on the tab.</T>
-            </View>
+            <Empty icon={Icon.Receipt} tint={TINT.mint} title="No expenses yet" className="mt-3">Add what you paid for, and quitz splits it between everyone here.</Empty>
           ) : (
-            <View>
-              {shown.map((e, i) => {
-                const day = dayOf(e.created_at);
-                const newDay = !i || dayOf(shown[i - 1].created_at) !== day;
+            byDay(shown, dayOf).map(({ day, list }, d) => (
+            <View key={day}>
+              <T accessibilityRole="header" className={`px-6 pb-2 text-[15px] font-bold text-muted ${d ? "pt-6" : "pt-3"}`}>{day}</T>
+              <View className={CARD}>
+              {list.map((e, i) => {
                 const mine = e.shares[identity.me!] || 0;
                 const payment = e.kind === "payment";
                 const to = payee(e);
-                const ways = Object.keys(e.shares).length;
                 const lent = e.amount_paise - mine;
                 const [note, tone] = e.error ? ["Not counted", "text-owe"] : payment
                   ? [e.paid_by === identity.me ? "You paid" : to === identity.me ? "Paid to you" : "Settled up", to === identity.me ? "text-owed" : "text-muted"]
                   : e.paid_by === identity.me ? [lent ? `you get ${money(lent)}` : "just you", lent ? "text-owed" : "text-muted"]
                   : [mine ? `you pay ${money(mine)}` : "not in this one", mine ? "text-owe" : "text-muted"];
                 const [icon, tint] = payment ? [Icon.Check, TINT.mint] : CAT_LOOK[e.category ?? guessCat(e.description)];
-                const opens = !payment && !e.waiting, on = opens && openRow === e.id; // the rest go straight to their details
-                const parts = Object.values(e.shares), even = Math.max(...parts) - Math.min(...parts) <= 1;
                 return (
-                  <View key={e.waiting ? e.client_id : e.id}>
-                    {newDay && <T className={`px-6 pb-0.5 text-[15px] font-bold text-muted ${i ? "pt-4" : "pt-3"}`}>{day}</T>}
-                    <Tap accessibilityRole="button" accessibilityState={opens ? { expanded: on } : undefined} onPress={() => (opens ? setOpenRow(on ? null : e.id) : setDetail(e))}
-                      className="min-h-[64px] flex-row items-center gap-3.5 px-6 py-2">
+                    <Tap key={e.waiting ? e.client_id : e.id} accessibilityRole="button" onPress={() => setDetail(e)}
+                      className={`min-h-[70px] flex-row items-center gap-3.5 px-4 py-2 ${i ? ROW : ""}`}>
                       <Disc icon={icon} tint={tint} />
                       <View className="min-w-0 flex-1">
-                        <T className="text-[17px] font-semibold" numberOfLines={1}>{payment ? `${label(e.paid_by)} paid ${label(to)}` : e.description}</T>
+                        <T className="text-[17px] font-semibold" numberOfLines={1}>{payment ? `${label(e.paid_by)} paid ${to === identity.me ? "you" : nameOf(to)}` : e.description}</T>
                         <T className="text-sm text-muted" numberOfLines={1}>
                           {e.waiting ? (e.error ? "Couldn't be added" : "Waiting to send") : payment ? payMethod(e) : `${label(e.paid_by)} paid`}
                         </T>
@@ -272,42 +263,36 @@ export default function TabScreen() {
                         <T className={`text-sm ${tone}`}>{note}</T>
                       </View>
                     </Tap>
-                    {on && (
-                      <Anim entering={FADE}>
-                        <View className="mx-6 mb-2 min-h-[52px] flex-row items-center gap-2.5 rounded-2xl bg-surface-2 pl-3 pr-1.5">
-                          <View className="flex-row">
-                            {Object.keys(e.shares).slice(0, 5).map((id, k) => (
-                              <View key={id} className="rounded-full border-2" style={{ borderColor: colors["surface-2"], marginLeft: k ? -9 : 0 }}><Avatar name={nameOf(Number(id))} size={28} you={Number(id) === identity.me} /></View>
-                            ))}
-                          </View>
-                          <T className="min-w-0 flex-1 text-[15px]" numberOfLines={1}>{even ? `${money(Math.max(...parts))} each` : `Split ${ways} ways`}</T>
-                          <Tap accessibilityRole="button" accessibilityLabel={`Details of ${e.description}`} onPress={() => setDetail(e)} className="h-11 justify-center px-2.5">
-                            <T className="text-[15px] font-bold text-accent">{data.ended ? "Details" : "Edit"}</T>
-                          </Tap>
-                        </View>
-                      </Anim>
-                    )}
-                  </View>
                 );
               })}
+              </View>
             </View>
+            ))
           )}
         </Anim>
         <T className="px-6 pt-5 text-center text-[13px] text-dim">{money(live.reduce((a, e) => a + e.amount_paise, 0))} spent · {plural(live.length, "expense")}</T>
       </ScrollView>
 
-      {refresh.slipEl}
+      {refresh.drop}
 
-      <View className="absolute left-0 right-0 top-0 flex-row items-center bg-ink px-4" style={{ paddingTop: insets.top, height: insets.top + 52 }}>
+      <View className="absolute left-0 right-0 top-0"><Torn flat color={tint} className="flex-row items-center px-4" style={{ paddingTop: insets.top, height: insets.top + 52 }}>
         <Tap accessibilityRole="button" accessibilityLabel="Back to Home" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} className="h-11 w-11 items-center justify-center">
-          <Icon.Back color="#ffffff" size={23} />
+          <Icon.Back color={colors.text} size={23} />
         </Tap>
         <View className="min-w-0 flex-1 items-center">
-          <T accessibilityRole="header" className="text-[17px] font-bold leading-[22px] text-ink-text" numberOfLines={1}>{data.name}</T>
-          <T className="text-[13px] leading-[17px]" style={{ color: "#b9d2d0" }} numberOfLines={1}>{sub}</T>
+          <T accessibilityRole="header" className="text-[17px] font-bold leading-[22px]" numberOfLines={1}>{data.name}</T>
+          <T className="text-[13px] leading-[17px] opacity-80" numberOfLines={1}>{sub}</T>
         </View>
-        <View className="w-11" />
-      </View>
+        {hasLink(data) ? (
+          <Tap accessibilityRole="button" accessibilityLabel={`You're ${me.name} here. Change who you are`} onPress={() => setSwitching(true)} className="h-11 w-11 items-center justify-center">
+            <View className="rounded-full"><Avatar name={me.name} size={34} you /></View>
+          </Tap>
+        ) : data.ended ? <View className="w-11" /> : (
+          <Tap accessibilityRole="button" accessibilityLabel="Add people" onPress={() => setSheet("people")} className="h-11 w-11 items-center justify-center">
+            <Icon.UserPlus color={colors.text} size={22} />
+          </Tap>
+        )}
+      </Torn></View>
 
       {!data.ended && (
         <View className="border-t border-line bg-bg px-6 pt-3" style={{ paddingBottom: insets.bottom + 14 }}>
@@ -318,13 +303,13 @@ export default function TabScreen() {
 
       <ExpenseForm key={formKey} c={c} open={sheet === "form"} editing={editing} onClose={() => setSheet(null)} />
       <ExpenseDetail c={c} e={detail} onClose={() => setDetail(null)} onEdit={startEdit} />
-      <PaySheet c={c} p={paying} onClose={() => setPaying(null)} />
+      <AddPeople c={c} open={sheet === "people"} onClose={closeSheet} />
       <BalancesSheet c={c} open={sheet === "balances"} onClose={closeSheet} />
-      <ShareSheet c={c} open={sheet === "share"} onClose={() => setSheet(null)} onImage={() => setTimeout(() => setSheet("summary"), 350)} top={<CodeCard c={c} />} />
-      <SettleSheet c={c} open={sheet === "settle"} onClose={closeSheet} onPay={(p) => { setSheet(null); setTimeout(() => setPaying(p), 350); }} />
+      <ShareSheet c={c} open={sheet === "share"} onClose={() => setSheet(null)} onImage={() => afterClose(() => setSheet("summary"))} top={<CodeCard c={c} />} />
+      <SettleSheet c={c} open={sheet === "settle"} onClose={closeSheet} />
       <SummarySheet data={data} slug={slug} me={identity.me} open={sheet === "summary"} onClose={() => setSheet(null)} />
-      <SummarySheet recap data={data} slug={slug} me={identity.me} open={sheet === "recap"} onClose={closeSheet} />
-      <Toast msg={toast} onDone={() => setToast(null)} />
+      <Toast msg={toast} onDone={hideToast} />
+      <Opening up />
     </View>
   );
 }

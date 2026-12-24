@@ -1,4 +1,4 @@
-# Join codes: every quick tab and trip gets one; a try counts against the IP, a wrong one brings the bot check, the admin can switch it off.
+# Join codes: every quick tab gets one; a try counts against the IP, a wrong one brings the bot check, the admin can switch it off.
 import pytest
 from fastapi import HTTPException
 from starlette.requests import Request
@@ -19,14 +19,14 @@ def con(tmp_path, monkeypatch):
 def ask(con, code, ip="1.2.3.4", check=None):
     req = Request({"type": "http", "headers": [], "client": (ip, 1)})
     try:
-        r = routes.open_by_code(CodeIn(code=code, check=check), req, con=con)
+        r = routes.open_by_code(CodeIn(code=code, check=check), req, user=None, con=con)
     except HTTPException as e:
         return e.status_code
     return r.status_code if hasattr(r, "status_code") else r["slug"]
 
 
 def test_codes_open_tabs_and_guessing_goes_nowhere(con, monkeypatch):
-    t = routes.create(SplitIn(members=[MemberIn(name="A")]), con=con)
+    t = routes.create(SplitIn(members=[MemberIn(name="A")]), user=None, con=con)
     code = routes.read(t["slug"], user=None, con=con)["code"]
     assert len(code) == 6 and set(code) <= set(CODE_ALPHABET)
     assert ask(con, f"{code[:3].lower()} {code[3:]}") == t["slug"]  # typed loosely: lowercase, with a space

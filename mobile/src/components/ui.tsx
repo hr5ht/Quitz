@@ -506,8 +506,8 @@ export function Opening({ up }: { up?: boolean }) {
   const y = useSharedValue(0);
   useEffect(() => {
     if (!up) return;
-    y.set(withTiming(1, { duration: 480, easing: Easing.bezier(0.6, 0, 0.2, 1) }));
-    const end = setTimeout(() => setGone(true), 500);
+    y.set(withTiming(1, { duration: 320, easing: Easing.bezier(0.6, 0, 0.2, 1) }));
+    const end = setTimeout(() => setGone(true), 340);
     return () => clearTimeout(end);
   }, [up, y]);
   const lift = useAnimatedStyle(() => ({ transform: [{ translateY: -y.value * height }], borderBottomLeftRadius: 40 * Math.min(1, y.value * 5), borderBottomRightRadius: 40 * Math.min(1, y.value * 5) }));
@@ -535,9 +535,9 @@ export function useRefresh(load: () => Promise<unknown>, top: number) {
     if (state) return;
     setState("busy");
     y.set(withSpring(1, { damping: 13, stiffness: 170 }));
-    await Promise.all([load(), wait(1450)]); // one full turn of the coin
+    await Promise.all([load(), wait(400)]); // the badge has dropped in
     setState("done");
-    await wait(650);
+    await wait(400);
     y.set(withTiming(0, { duration: 260, easing: Easing.in(Easing.cubic) }));
     await wait(280);
     setState(null);

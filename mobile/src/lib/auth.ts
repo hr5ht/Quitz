@@ -3,10 +3,11 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useSyncExternalStore } from "react";
 import { api, ApiError, BASE, forgetTab, loadIdentity, savedTabs, saveIdentity, type Identity } from "@/lib/api";
-import { forgetPrivate, openTab, sendAll } from "@/lib/offline";
+import { forgetCopies, forgetPrivate, openTab, sendAll } from "@/lib/offline";
 
 const FLAG = "quicktab:signed-in"; // only for which screens to show; the session itself is the cookie
 const JAR = "quicktab:session";
+const LIST = "quicktab:list"; // Home as it last was, to show while the new one is on its way
 const TOKEN_MS = 10 * 60 * 1000; // Neon's last 15 minutes
 let token: string | null = null, tokenAt = 0;
 
@@ -59,8 +60,9 @@ export async function isSignedIn() {
   return flag;
 }
 async function setFlag(on: boolean) {
+  forgetCopies();
   if (on) await AsyncStorage.setItem(FLAG, "1");
-  else await AsyncStorage.removeItem(FLAG);
+  else await AsyncStorage.multiRemove([FLAG, LIST]);
   flag = on;
   watching.forEach((f) => f());
 }
@@ -196,8 +198,12 @@ export async function myList(): Promise<Listed[]> {
     if (!t.trip && !t.token) continue; // a quick tab isn't tied to accounts: each phone asks which one is you
     if ((await loadIdentity(t.slug)).me !== t.me) await saveIdentity(t.slug, { me: t.me, token: t.token, adminToken: t.admin_token });
   }
-  return [...groups.map((g) => ({ ...g, kind: "group" as const })), ...tabs.map((t) => ({ ...t, kind: "tab" as const, hours: hoursLeft(t.expires_at!), waiting: waiting.has(t.slug) }))];
+  const list: Listed[] = [...groups.map((g) => ({ ...g, kind: "group" as const })), ...tabs.map((t) => ({ ...t, kind: "tab" as const, hours: hoursLeft(t.expires_at!), waiting: waiting.has(t.slug) }))];
+  // without the tabs' sessions: showing the list needs none
+  if (flag) await AsyncStorage.setItem(LIST, JSON.stringify(list.map(({ token, admin_token, ...t }) => t))).catch(() => {});
+  return list;
 }
+export const lastList = async (): Promise<Listed[] | null> => JSON.parse((await AsyncStorage.getItem(LIST).catch(() => null)) || "null");
 
 // No signal: the tabs this phone has a copy of. Groups live on the account only.
 export async function phoneList(): Promise<Listed[]> {

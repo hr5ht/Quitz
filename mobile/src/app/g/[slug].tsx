@@ -14,7 +14,7 @@ import { BalancesSheet, Budget, CodeCard, SettleSheet, standTint, TabHeader } fr
 import { ExpenseForm } from "@/components/expense-form";
 import { Who } from "@/components/who";
 import { accountHeaders, claimTab, isSignedIn } from "@/lib/auth";
-import { openTab } from "@/lib/offline";
+import { lastCopy, openTab } from "@/lib/offline";
 import { byDay, api, ApiError, calDay, hasLink, leftText, lifeOf, loadIdentity, money, plural, saveIdentity, tripDates, type Expense, type Identity, type Tab } from "@/lib/api";
 import { guessCat } from "@/lib/sum";
 import { deep, TINT, useTheme } from "@/lib/theme";
@@ -26,7 +26,8 @@ export default function TabScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const base = `/api/splits/${slug}`;
-  const [data, setData] = useState<Tab | null>(null);
+  const [cached] = useState(() => lastCopy(slug)); // opened before: shown at once, then updated
+  const [data, setData] = useState<Tab | null>(cached);
   const [identity, setIdentityState] = useState<Identity | null>(null);
   const [loadError, setLoadError] = useState("");
   const [sheet, setSheet] = useState<SheetName>(null);
@@ -36,7 +37,7 @@ export default function TabScreen() {
   const [switching, setSwitching] = useState(false); // a quick tab: back on "Which one is you?"
   const [formKey, setFormKey] = useState(0); // new key per opening: the form starts fresh
   const hideToast = useCallback(() => setToast(null), []); // the same one every time, or each reload starts the toast's 5 seconds again
-  const latest = useRef<Tab | null>(null);
+  const latest = useRef<Tab | null>(cached);
   const idRef = useRef<Identity>({});
 
   const setIdentity = useCallback((next: Identity) => {
@@ -58,9 +59,8 @@ export default function TabScreen() {
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
         setLoadError("It was deleted after it closed, or the link is wrong.");
-        if (latest.current?.expenses.some((e) => e.waiting)) setData((latest.current = null)); // the last unsent expense was removed
-      }
-      else if (!latest.current) setLoadError((err as Error).message);
+        setData((latest.current = null));
+      } else setLoadError((err as Error).message);
     }
   }, [slug, setIdentity]);
   const refresh = useRefresh(load, insets.top + 52);
@@ -69,7 +69,8 @@ export default function TabScreen() {
   // A link that doesn't exist is never saved (and dropped if it was). No signal: this phone's last copy.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on open; state is set after the request
-    Promise.all([loadIdentity(slug), load(), new Promise((r) => setTimeout(r, 900))]).then(([i, d]) => { // long enough to see the coin split, not a flash
+    Promise.all([loadIdentity(slug), cached ?? load()]).then(([i, d]) => {
+      if (cached) load();
       if (d?.private) i = { me: d.me ?? undefined }; // a trip or group: your account says who you are
       else if (d?.trip && i.me == null && d.me != null) i = { ...i, me: d.me }; // a trip from before trips were private. A quick tab isn't tied to accounts: it asks
       else if (d && hasLink(d) && !i.picked && !i.token) i = { adminToken: i.adminToken }; // asks "Which one is you?"
@@ -83,7 +84,7 @@ export default function TabScreen() {
       if (i.me != null && !d.private) isSignedIn().then((yes) => yes && claimTab(slug, i).catch(() => {}));
     });
 
-  }, [slug, load]);
+  }, [slug, load, cached]);
 
   // Live: reload every 15s while this screen is open and the app is in front, like the website.
   useFocusEffect(useCallback(() => {
@@ -106,7 +107,7 @@ export default function TabScreen() {
     );
   }
   if (!data || !identity) {
-    return <View className="flex-1 bg-bg"><StatusBar style="light" /><Opening /></View>;
+    return <View className="flex-1 bg-bg"><StatusBar style="light" />{!cached && <Opening />}</View>;
   }
 
   const member = (id: number) => data.members.find((m) => m.id === id);
@@ -163,6 +164,7 @@ export default function TabScreen() {
   const shown = data.expenses.filter((e) => !e.deleted || e.error);
   const waiting = shown.filter((e) => e.waiting && !e.error).length, refused = shown.filter((e) => e.error).length;
   const unsent = [
+    loadError && `This may be out of date. ${loadError}`,
     data.offline && "No signal. This is the last copy; you can still add expenses.",
     waiting && `${plural(waiting, "expense")} waiting to be sent${data.offline ? ". Open quitz again when you have signal" : ""}.`,
     refused && `${plural(refused, "expense")} couldn't be added. Tap to see why.`,
@@ -309,7 +311,7 @@ export default function TabScreen() {
       <SettleSheet c={c} open={sheet === "settle"} onClose={closeSheet} />
       <SummarySheet data={data} slug={slug} me={identity.me} open={sheet === "summary"} onClose={() => setSheet(null)} />
       <Toast msg={toast} onDone={hideToast} />
-      <Opening up />
+      {!cached && <Opening up />}
     </View>
   );
 }

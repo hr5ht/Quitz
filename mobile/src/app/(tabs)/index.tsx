@@ -1,12 +1,12 @@
 // Home: where you stand overall, then every tab, trip and group on your account. Who you settle with is in Friends.
 // No signal: this phone's last copies, so your tabs never vanish.
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar, Btn, Empty, Err, Field, HOLE, Icon, Loading, Logo, Seg, Sheet, T, Tap, Torn, useConfirm, useRefresh } from "@/components/ui";
 import { type ApiError, leftText, money } from "@/lib/api";
-import { authed, dropTab, myList, phoneList, type Listed } from "@/lib/auth";
+import { authed, dropTab, lastList, myList, phoneList, type Listed } from "@/lib/auth";
 import { deep, TINT, useTheme } from "@/lib/theme";
 
 const SHOW = [["all", "All"], ["get", "To get"], ["pay", "To pay"]] as const;
@@ -28,6 +28,7 @@ export default function Home() {
       setNote((err as ApiError).status ? (err as Error).message : "No signal. These are the last copies on this phone.");
     }
   }, []);
+  useEffect(() => { lastList().then((l) => setList((now) => now ?? l)); }, []); // the last one at once; load() brings the new one
   useFocusEffect(useCallback(() => { load(); }, [load]));
   const [confirmEl, ask] = useConfirm();
   const drop = async (t: Listed, name: string) => {

@@ -70,7 +70,12 @@ export async function sendAll(headers: Record<string, string>) {
 }
 
 // The last answer for each tab since the app opened: when nothing changed, the server says only that.
-const seen: Record<string, Tab> = {};
+let seen: Record<string, Tab> = {};
+// The same with what's waiting counted in, as the screen last had it: a tab opened before shows at once, and one that
+// hasn't changed is the same object, so nothing is drawn again.
+let shown: Record<string, { tab: Tab; waiting: string }> = {};
+export const lastCopy = (slug: string): Tab | null => shown[slug]?.tab ?? null;
+export function forgetCopies() { seen = {}; shown = {}; } // another account mustn't see them, or be told it's you in them
 
 // A tab from the server, or this phone's last copy when there's no signal (offline: true). What's waiting goes up first
 // and is counted in. Gone for good: the phone forgets it, unless expenses added offline never made it.
@@ -80,14 +85,18 @@ export async function openTab(slug: string, headers?: Record<string, string>): P
     const had = seen[slug], got = await api<Tab & { same?: true }>("GET", `/api/splits/${slug}${had?.version ? `?have=${had.version}` : ""}`, undefined, headers);
     const tab = got.same ? had : (seen[slug] = got);
     if (!tab.group && !got.same) await AsyncStorage.setItem(tabKey(slug), JSON.stringify(tab)).catch(() => {}); // groups stay on the account
-    return { ...withWaiting(tab, await waitingIn(slug)), signedOut };
+    const list = await waitingIn(slug), waiting = JSON.stringify(list), was = shown[slug];
+    if (got.same && was?.waiting === waiting && !signedOut) return was.tab;
+    const made = { ...withWaiting(tab, list), signedOut };
+    if (!signedOut) shown[slug] = { tab: made, waiting };
+    return made;
   } catch (err) {
     const status = err instanceof ApiError ? err.status : 0, gone = status === 404;
     const waiting = await waitingIn(slug), kept = await read<Tab>(tabKey(slug)), now = Date.now() / 1000;
     if (kept && (waiting.length || (!gone && kept.deletes_at > now))) {
       return withWaiting({ ...kept, offline: !status, ended: kept.ended || gone || kept.expires_at < now }, waiting);
     }
-    if (gone) await forgetTab(slug);
+    if (gone) { delete shown[slug]; await forgetTab(slug); }
     throw err;
   }
 }

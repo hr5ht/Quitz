@@ -130,10 +130,11 @@ export function SettleSheet({ c, open, onClose }: { c: Ctx; open: boolean; onClo
 
 // A trip's budget is yours alone, saved on your member so it's the same on every device. Never asked for: you set it
 // from its bar if you want one. undefined: loading. null or 0: none.
+const budgets: Record<string, number | null> = {}; // as last read, by trip and person, so opening a trip again shows it at once
 export function Budget({ c }: { c: Ctx }) {
   const { colors } = useTheme();
   const me = c.identity.me!;
-  const [budget, setBudget] = useState<number | null | undefined>(undefined);
+  const [budget, setBudget] = useState<number | null | undefined>(budgets[`${c.slug}/${me}`]);
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState("");
@@ -146,18 +147,19 @@ export function Budget({ c }: { c: Ctx }) {
   useEffect(() => {
     let alive = true;
     c.call<{ budget_paise: number | null }>("GET", url).then(({ budget_paise }) => {
+      budgets[`${c.slug}/${me}`] = budget_paise;
       if (!alive || openRef.current) return;
       setBudget(budget_paise);
     }).catch(() => {});
     return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- c.data is a new object after each 15s reload
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- c.data is a new object whenever the tab changed, budget included
   }, [me, c.data]);
 
   const keep = async (paise: number) => {
     setBusy(true);
     try {
       await c.call("PUT", url, { budget_paise: paise });
-      setBudget(paise);
+      setBudget((budgets[`${c.slug}/${me}`] = paise));
       setOpen(false);
     } catch (err) {
       setError((err as Error).message);

@@ -2,8 +2,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 // Production by default; EXPO_PUBLIC_API_URL=http://<your-lan-ip>:8000 for the local server.
-export const BASE = (process.env.EXPO_PUBLIC_API_URL || "https://quitz.tech").replace(/\/$/, "");
-export const tabUrl = (slug: string) => `${BASE}/g/${slug}`;
+// www: quitz.tech forwards there, and phones drop the sign-in token when they're forwarded to another host.
+export const BASE = (process.env.EXPO_PUBLIC_API_URL || "https://www.quitz.tech").replace(/\/$/, "");
+export const tabUrl = (slug: string) => `${BASE.replace("//www.", "//")}/g/${slug}`; // links stay short, and open the app
 
 export type Member = { id: number; name: string; upi_id: string | null; has_password: boolean; invited?: boolean; account?: boolean };
 export type Expense = {

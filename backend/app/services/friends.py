@@ -27,7 +27,7 @@ def request_friend(con, u, email):
     con.commit()
     if new and not limited(con, f"invite:{u['id']}:{email}", *INVITE_LIMIT):
         mail.send_email(email, f"{u['name']} wants to split bills with you on quitz",
-                   f"{u['name']} ({u['email']}) added you as a friend on quitz.\n\nSee the request: {SITE}/friends\n\n"
+                   f"{u['name']} ({u['email']}) added you as a friend on quitz.\n\nSee the request under Friends in the quitz app. Get it at {SITE}\n\n"
                    "If you don't know them, you can ignore this email.")
     return {"ok": True}
 

@@ -75,7 +75,7 @@ function saveIdentity(slug, identity) {
 
 // Only for choosing Sign in or Dashboard on the landing page. The session itself is an HttpOnly cookie.
 function signedIn() {
-  return false; // accounts are switched off for now (ACCOUNTS in backend config)
+  return false; // accounts are only in the app for now; the server keeps their pages closed too (app/main.py)
   try {
     return !!localStorage.getItem("quicktab:signed-in");
   } catch {

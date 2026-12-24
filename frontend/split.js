@@ -140,7 +140,7 @@ async function load() {
     }
     $("page").hidden = true;
     $("gone").hidden = false;
-    $("gone-group").hidden = $("gone-signin").hidden = true; // accounts are switched off for now
+    $("gone-group").hidden = $("gone-signin").hidden = true; // no signing in on the website
     $("gone-signin").href = `/login?next=${encodeURIComponent(location.pathname)}`; // and back here after
     return;
   }

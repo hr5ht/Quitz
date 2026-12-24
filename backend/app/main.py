@@ -13,7 +13,8 @@ from .core.rate_limit import client_ip, limited_by_ip, rate_limited
 if os.environ.get("VERCEL_ENV") != "preview":  # a branch's preview must not update the live database
     db.init()  # one quick look in production, where the build has already updated it
 app = FastAPI(docs_url=None, redoc_url=None)
-# With accounts off, their pages go home and their API answers 503; quick tabs are all that's left.
+# Accounts are the app's only: on the website their pages go home, but for the link in a password reset email. With
+# ACCOUNTS off, their API answers 503 too, and quick tabs are all that's left.
 ACCOUNT_PAGES = ("/login", "/profile", "/friends", "/activity", "/dashboard",
                  "/static/login.html", "/static/profile.html", "/static/friends.html", "/static/activity.html")
 ACCOUNT_API = ("/auth/", "/api/me", "/api/friends", "/api/groups", "/api/tabs")
@@ -25,7 +26,8 @@ for module in (pages, auth, me, friends, groups, splits, cron):
 @app.middleware("http")
 async def security_headers(request, call_next):
     ip, path = client_ip(request), request.url.path
-    if not ACCOUNTS and path in ACCOUNT_PAGES:
+    reset = path == "/login" and ("token" in request.query_params or "error" in request.query_params)  # error: the link is too old
+    if path in ACCOUNT_PAGES and not (ACCOUNTS and reset):
         resp = RedirectResponse("/")
     elif not ACCOUNTS and (path.startswith(ACCOUNT_API) or path.endswith("/claim")):
         resp = JSONResponse({"detail": "Accounts are switched off for now. Quick tabs still work."}, status_code=503)

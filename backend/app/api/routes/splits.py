@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse, Response
 from ... import db
 from datetime import datetime, timedelta
 
-from ...core.config import CODE_LIMIT, CODE_SURGE, DEMO, GRACE, IST, LOGIN_LIMIT, MAX_MEMBERS, SITE, TRIP_MAX_DAYS, TURNSTILE_SITE_KEY
+from ...core.config import CODE_LIMIT, CODE_SURGE, DEMO, GRACE, IST, LOGIN_LIMIT, MAX_MEMBERS, TRIP_MAX_DAYS, TURNSTILE_SITE_KEY
 from ...core.rate_limit import client_ip, limited, peek
 from ...core.security import admin_token, check_password, dec, enc, hash_password
 from ...schemas import BudgetIn, ClaimIn, CodeIn, CodeOnIn, EnterIn, ExpenseIn, JoinIn, LoginIn, MemberIn, RenameIn, SplitIn, UpiIn
@@ -503,7 +503,7 @@ def delete_split(slug: str, x_admin_token: Optional[str] = Header(None), user=De
             for r in con.execute("SELECT x.email FROM members m JOIN users x ON x.id = m.user_id WHERE m.split_id = ? AND x.id != ?",
                                  (s["id"], user["id"])).fetchall():
                 mail.send_email(r["email"], f"{s['name']} was deleted on quitz",
-                           f"{user['name']} deleted the group {s['name']} on quitz. You can still see it until tomorrow: {SITE}/g/{slug}")
+                           f"{user['name']} deleted the group {s['name']} on quitz. You can still see it in the app until tomorrow.")
         return {"ok": True}
     con.execute("DELETE FROM splits WHERE id = ?", (s["id"],))
     con.commit()

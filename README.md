@@ -115,7 +115,7 @@ All optional for local use. The app warns and uses insecure dev keys when the se
 | `DATABASE_URL` | Postgres connection string. Unset: SQLite at `QUITZ_DB` (default `quitz.db`) |
 | `SECRET_KEY` | Signs tab sessions. Set it in production |
 | `UPI_KEY` | Fernet key for UPI IDs (`Fernet.generate_key()`). Set it in production, and never change it: old IDs can't be read with a new key |
-| `ACCOUNTS` | `1` switches accounts on. Unset: only quick tabs work |
+| `ACCOUNTS` | `1` switches accounts on, for the app. The website stays quick tabs only. Unset: only quick tabs work anywhere |
 | `NEON_AUTH_BASE_URL` | Neon Auth URL from the Neon Console. Turn on "Verify at Sign-up" with verification codes there: accounts with an unconfirmed email are refused. Unset: sign-in, trips and groups are off |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Friend and group emails via Resend. Unset: no emails are sent |
 | `CRON_SECRET` | Guards `/cron/cleanup`. Vercel Cron sends it |

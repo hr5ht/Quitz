@@ -55,7 +55,7 @@ def add_to_group(con, sid, u, friend_id=None, email=None):
         mid = add_user_member(con, sid, other)
         if not limited(con, f"invite:{u['id']}:{email}", *INVITE_LIMIT):
             mail.send_email(email, f"{u['name']} added you to {group} on quitz",
-                       f"{u['name']} ({u['email']}) added you to {group} on quitz.\n\nOpen it: {SITE}/")
+                       f"{u['name']} ({u['email']}) added you to {group} on quitz.\n\nOpen it in the quitz app. Get it at {SITE}")
         return mid, other["name"]
     other = friend_user(con, u, friend_id)
     if con.execute("SELECT id FROM members WHERE split_id = ? AND user_id = ?", (sid, other["id"])).fetchone():

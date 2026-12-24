@@ -9,9 +9,9 @@ const MODES = {
     links: [["New here? Create an account", "signup"], ["Forgot password?", "forgot"]] },
   signup: { title: "Create your account", sub: "You can add your UPI ID later, in your profile.", button: "Create account",
     fields: ["name", "email", "password"], links: [["Already have an account? Sign in", "signin"]] },
-  forgot: { title: "Reset your password", sub: "We'll email you a link. It works for 15 minutes.", button: "Send reset link", fields: ["email"],
-    links: [["Back to sign in", "signin"]] },
-  reset: { title: "Choose a new password", button: "Save password", fields: ["password"], links: [["Back to sign in", "signin"]] },
+  forgot: { title: "Reset your password", sub: "We'll email you a link. It works for 15 minutes.", button: "Send reset link", fields: ["email"], links: [] },
+  reset: { title: "Choose a new password", button: "Save password", fields: ["password"], links: [] },
+  done: { title: "Password changed", sub: "Now sign in with it in the quitz app.", fields: [], links: [] },
 };
 let mode;
 
@@ -22,6 +22,7 @@ function show(next, note = "") {
   $("title").textContent = m.title;
   $("sub").textContent = m.sub || "";
   $("submit").textContent = m.button;
+  $("submit").hidden = !m.button;
   $("note").textContent = note;
   $("error").textContent = "";
   for (const box of document.querySelectorAll("[data-field]")) {
@@ -65,13 +66,13 @@ const SUBMIT = {
   },
   forgot: async () => {
     await api("POST", "/auth/request-password-reset", { email: value("email"), redirectTo: `${location.origin}/login` });
-    show("signin", "If that email has an account, a reset link is on its way.");
+    show("forgot", "If that email has an account, a reset link is on its way.");
   },
   reset: async () => {
     await api("POST", "/auth/reset-password", { newPassword: $("password").value, token: resetToken });
     history.replaceState(null, "", "/login"); // the token is single use, and shouldn't sit in the address bar
     $("password").value = "";
-    show("signin", "Password changed. Sign in with the new one.");
+    show("done");
   },
 };
 

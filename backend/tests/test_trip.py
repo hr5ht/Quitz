@@ -5,9 +5,9 @@ import pytest
 from fastapi import HTTPException
 
 from app import db
-from app.api.routes.splits import add_expense, create, edit_expense, get_budget, read, set_budget, undo
+from app.api.routes.splits import add_expense, add_member, create, edit_expense, enter, get_budget, read, rename_member, set_budget, undo
 from app.core.config import IST, TRIP_SETTLE
-from app.schemas import BudgetIn, ExpenseIn, MemberIn, SplitIn, TripIn
+from app.schemas import BudgetIn, EnterIn, ExpenseIn, JoinIn, MemberIn, RenameIn, SplitIn, TripIn
 
 
 @pytest.fixture
@@ -138,3 +138,23 @@ def test_budget_is_yours_on_every_device(con):
         get_budget(quick["slug"], quick["admin_id"], x_member_token=None, con=con)
     assert e.value.status_code == 400
     print("budget: saved on your member, read back with your session only, never shown to the tab, trips only")
+
+
+def test_you_change_your_name_and_the_admin_anyones(con):
+    t = create(SplitIn(members=[MemberIn(name="Asha")], admin_password="pass1"), con=con)
+    asha = read(t["slug"], user=None, con=con)["members"][0]["id"]
+    ravi = add_member(t["slug"], JoinIn(name="Ravi", password="pass2"), x_member_token=None, con=con)
+
+    def rename(member_id, name, member=None, admin=None):
+        return rename_member(t["slug"], member_id, RenameIn(name=name), x_admin_token=admin, x_member_token=member, con=con)
+    rename(ravi["id"], " Ravi K ", member=ravi["token"])
+    rename(ravi["id"], "ravi k", admin=t["admin_token"])  # your own name in other letters isn't taken
+    data = read(t["slug"], user=None, con=con)
+    assert [m["name"] for m in data["members"]] == ["Asha", "ravi k"]
+    assert (data["activity"][0]["action"], data["activity"][0]["details"]["name"]) == ("member_renamed", "Ravi K → ravi k")
+    assert enter(t["slug"], ravi["id"], EnterIn(password="pass2"), con=con)["token"] == ravi["token"]  # still signed in
+    # someone else's; nobody's session; taken; blank
+    for args, code in (((asha, "X", ravi["token"]), 403), ((asha, "X"), 403), ((ravi["id"], "ASHA", ravi["token"]), 400), ((ravi["id"], "  ", ravi["token"]), 400)):
+        with pytest.raises(HTTPException) as e:
+            rename(*args)
+        assert e.value.status_code == code

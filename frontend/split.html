@@ -106,6 +106,28 @@
 
 <!-- ---------- sheets ---------- -->
 
+<!-- Your name in this tab, or, from Admin, anyone's. -->
+<dialog class="sheet full names-sheet" id="name-sheet" aria-labelledby="name-title">
+  <form id="name-form" class="sheet-form">
+    <div class="sheet-head">
+      <div class="grow"><p class="eyebrow" id="name-eyebrow"></p><h2 id="name-title">Change name</h2></div>
+      <button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button>
+    </div>
+    <div class="sheet-body">
+      <div class="g-wrap"><div class="guest-list">
+        <p class="g-meta"><span>Name</span></p>
+        <div class="g-row"><span class="no"><svg class="i"><use href="/static/icons.svg#user"/></svg></span><input type="text" id="new-name" maxlength="40" required aria-label="Name"></div>
+        <p class="g-fine">Everyone in the tab sees the new name. Expenses and balances stay the same.</p>
+      </div></div>
+      <p class="error" id="name-error" role="alert"></p>
+    </div>
+    <div class="sheet-foot">
+      <button type="button" class="btn ghost" data-close>Cancel</button>
+      <button class="btn ink" type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- Your UPI ID, added or changed: the same receipt-style window as opening a tab. Centred on a computer, the whole screen on a phone. -->
 <dialog class="sheet full names-sheet" id="upi-sheet" aria-labelledby="upi-title">
   <form id="upi-form" class="sheet-form">
@@ -263,6 +285,7 @@
   <div class="sheet-body">
     <p class="muted" id="who-sub"></p>
     <div id="who-list" class="list"></div>
+    <button type="button" id="rename-me" class="btn ghost live-only"><svg class="i"><use href="/static/icons.svg#user"/></svg>Change my name</button>
     <button type="button" id="join-open" class="btn ghost live-only"><svg class="i"><use href="/static/icons.svg#userplus"/></svg>I'm not on the list</button>
     <form id="join-form" class="stack" hidden>
       <label class="label" for="join-name">Your name</label>

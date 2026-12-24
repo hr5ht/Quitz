@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from ...core.config import CODE_LIMIT, CODE_SURGE, DEMO, GRACE, IST, LOGIN_LIMIT, MAX_MEMBERS, SITE, TRIP_MAX_DAYS, TURNSTILE_SITE_KEY
 from ...core.rate_limit import client_ip, limited, peek, rate_limited
 from ...core.security import admin_token, check_password, dec, enc, hash_password
-from ...schemas import BudgetIn, ClaimIn, CodeIn, CodeOnIn, EnterIn, ExpenseIn, JoinIn, LoginIn, MemberIn, SplitIn, UpiIn
+from ...schemas import BudgetIn, ClaimIn, CodeIn, CodeOnIn, EnterIn, ExpenseIn, JoinIn, LoginIn, MemberIn, RenameIn, SplitIn, UpiIn
 from ...services import money, turnstile
 from ...services import email as mail
 from ...services.splits import (compute_shares, new_code, count, create_split, get_expense, sweep_demos, group_member, load_split, log, member_auth,
@@ -374,6 +374,27 @@ def set_upi(slug: str, member_id: int, body: UpiIn, x_admin_token: Optional[str]
         require_admin(s, x_admin_token)
     con.execute("UPDATE members SET upi_id = ? WHERE id = ?", (enc(body.upi_id), member_id))
     log(con, s["id"], "upi_set", None, {"name": m["name"]})
+    con.commit()
+    return {"ok": True}
+
+
+@router.put("/api/splits/{slug}/members/{member_id}/name")
+def rename_member(slug: str, member_id: int, body: RenameIn, x_admin_token: Optional[str] = Header(None),
+                  x_member_token: Optional[str] = Header(None), con=Depends(db.get_db)):
+    """You change your own name, the admin anyone's. In a group your name comes from your account instead."""
+    s = load_split(con, slug)
+    m = con.execute("SELECT * FROM members WHERE id = ? AND split_id = ?", (member_id, s["id"])).fetchone()
+    if not m:
+        raise HTTPException(404, "Member not found")
+    protected, who = member_auth(con, s, x_member_token)
+    if protected and who != member_id:
+        require_admin(s, x_admin_token)
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(400, "Type a name")
+    unique_name(con, s["id"], name, but=member_id)
+    con.execute("UPDATE members SET name = ? WHERE id = ?", (name, member_id))
+    log(con, s["id"], "member_renamed", None, {"name": f"{m['name']} → {name}"})
     con.commit()
     return {"ok": True}
 

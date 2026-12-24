@@ -423,7 +423,7 @@ export function BalancesSheet({ c, open, onClose }: { c: Ctx; open: boolean; onC
 
 const ACTIONS: Record<string, string> = {
   created: "Tab opened", added: "Added", edited: "Edited", deleted: "Deleted", restored: "Restored",
-  member_added: "Member added:", member_removed: "Member removed:", upi_set: "UPI ID updated for",
+  member_added: "Member added:", member_removed: "Member removed:", upi_set: "UPI ID updated for", member_renamed: "Name changed:",
 };
 
 export function ActivitySheet({ c, open, onClose }: { c: Ctx; open: boolean; onClose: () => void }) {
@@ -502,10 +502,11 @@ function GroupSheet({ c, open, onClose }: { c: Ctx; open: boolean; onClose: () =
 }
 
 function TabAdminSheet({ c, open, onClose }: { c: Ctx; open: boolean; onClose: () => void }) {
+  const { colors } = useTheme();
   const { data } = c;
   const [name, setName] = useState("");
   const [upi, setUpi] = useState("");
-  const [editUpi, setEditUpi] = useState<{ id: number; value: string } | null>(null);
+  const [edit, setEdit] = useState<{ id: number; what: "name" | "upi"; value: string } | null>(null);
   const [error, setError] = useState("");
   const full = data.members.length >= data.capacity;
 
@@ -542,19 +543,22 @@ function TabAdminSheet({ c, open, onClose }: { c: Ctx; open: boolean; onClose: (
         {data.members.map((m) => (
           <View key={m.id} className="gap-2 bg-surface px-4 py-3">
             <View className="flex-row items-center gap-2">
-              <View className="flex-1">
-                <T className="font-medium">{m.name}</T>
+              <Tap accessibilityRole="button" accessibilityLabel={`Change ${m.name}'s name`} className="flex-1" hitSlop={8}
+                onPress={() => setEdit({ id: m.id, what: "name", value: m.name })}>
+                <View className="flex-row items-center gap-2"><T className="shrink font-medium">{m.name}</T><Icon.Pencil color={colors.muted} size={13} /></View>
                 <T mono className="text-xs text-muted">{m.upi_id || "no UPI ID"}</T>
-              </View>
-              <Btn small title="UPI" onPress={() => setEditUpi({ id: m.id, value: m.upi_id || "" })} />
+              </Tap>
+              <Btn small title="UPI" onPress={() => setEdit({ id: m.id, what: "upi", value: m.upi_id || "" })} />
               {m.id !== data.admin_id && <Btn small title="Remove" onPress={() => remove(m)} />}
             </View>
-            {editUpi?.id === m.id && (
+            {edit?.id === m.id && (
               <View className="flex-row gap-2">
-                <Field className="h-10 flex-1" value={editUpi.value} onChangeText={(v) => setEditUpi({ id: m.id, value: v })}
-                  placeholder="name@bank (empty to clear)" autoCapitalize="none" autoCorrect={false} autoFocus />
-                <Btn small variant="ink" title="Save" onPress={async () => {
-                  if (await run(() => c.adminApi("PUT", `/members/${m.id}/upi`, { upi_id: editUpi.value.trim() || null }), true)) setEditUpi(null);
+                <Field key={edit.what} className="h-10 flex-1" value={edit.value} onChangeText={(value) => setEdit({ ...edit, value })} maxLength={edit.what === "name" ? 40 : 100}
+                  accessibilityLabel={edit.what === "name" ? "New name" : "UPI ID"} placeholder={edit.what === "name" ? "Name" : "name@bank (empty to clear)"}
+                  autoCapitalize={edit.what === "name" ? "words" : "none"} autoCorrect={false} autoFocus />
+                <Btn small variant="ink" title="Save" disabled={edit.what === "name" && !edit.value.trim()} onPress={async () => {
+                  const value = edit.value.trim();
+                  if (await run(() => c.adminApi("PUT", `/members/${m.id}/${edit.what}`, edit.what === "name" ? { name: value } : { upi_id: value || null }), edit.what === "upi")) setEdit(null);
                 }} />
               </View>
             )}

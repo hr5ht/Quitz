@@ -198,3 +198,8 @@ main.tab-page .bill .bill-total { border-top: 1px solid var(--line); font-family
 .code-switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .code-card.off { --accent: var(--muted); }
 .code-card.off .code-big { color: var(--dim); text-decoration: line-through; text-decoration-thickness: 2px; }
+
+/* Admin: a person's name is the button that changes it. Long names and UPI IDs wrap instead of running under the buttons */
+#admin-members .grow { min-width: 0; overflow-wrap: anywhere; }
+#admin-members .name-btn { display: flex; align-items: center; gap: 8px; padding: 8px 0 2px; text-align: left; }
+.name-btn .i { width: 14px; height: 14px; color: var(--muted); }

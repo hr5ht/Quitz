@@ -67,9 +67,9 @@ def require_member(con, s, token):
         raise HTTPException(401, "Enter your password again: tap your name at the top.")
 
 
-def unique_name(con, split_id, name):
-    if name.strip().lower() in [r["name"].strip().lower() for r in con.execute("SELECT name FROM members WHERE split_id = ?", (split_id,))]:
-        raise HTTPException(400, "That name is already in this tab. Pick it from the list instead.")
+def unique_name(con, split_id, name, but=0):  # but: the member being renamed, whose own name isn't taken
+    if name.strip().lower() in [r["name"].strip().lower() for r in con.execute("SELECT name FROM members WHERE split_id = ? AND id != ?", (split_id, but))]:
+        raise HTTPException(400, "Someone in this tab already has that name." if but else "That name is already in this tab. Pick it from the list instead.")
 
 
 def count(con, key):

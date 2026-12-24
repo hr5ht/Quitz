@@ -14,7 +14,7 @@ type Props = {
 export function Who({ slug, data, identity, known, setIdentity, reload, onClose }: Props) {
   const { colors } = useTheme();
   const base = `/api/splits/${slug}`;
-  const [step, setStep] = useState<"list" | "join" | "enter">("list");
+  const [step, setStep] = useState<"list" | "join" | "enter" | "rename">("list");
   const [picking, setPicking] = useState<{ member: Member; legacy: boolean } | null>(null);
   const [pw, setPw] = useState("");
   const [joinName, setJoinName] = useState("");
@@ -78,9 +78,25 @@ export function Who({ slug, data, identity, known, setIdentity, reload, onClose 
     }
   };
 
+  // Your own name; the admin changes anyone's from Admin.
+  const [newName, setNewName] = useState("");
+  const rename = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await api("PUT", `${base}/members/${identity.me}/name`, { name: newName.trim() }, identity.token ? { "X-Member-Token": identity.token } : undefined);
+      await reload();
+      onClose();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const back = () => { setStep("list"); setError(""); };
   const create = picking && !picking.legacy && !picking.member.has_password;
-  const title = step === "list" ? "Who are you?" : step === "join" ? "Join this tab" : picking!.member.name;
+  const title = step === "list" ? "Who are you?" : step === "join" ? "Join this tab" : step === "rename" ? "Change my name" : picking!.member.name;
 
   return (
     <SafeAreaView className="flex-1 bg-bg">
@@ -129,6 +145,9 @@ export function Who({ slug, data, identity, known, setIdentity, reload, onClose 
                 );
               })}
             </View>
+            {known && !data.ended && (
+              <Btn variant="dashed" title="Change my name" onPress={() => { setNewName(data.members.find((m) => m.id === identity.me)!.name); setStep("rename"); setError(""); }} />
+            )}
             {!data.ended && (
               <Btn variant="dashed" disabled={full} onPress={() => { setStep("join"); setError(""); }}
                 title={full ? `This tab is full (${data.capacity} people)` : "I'm not on the list"} />
@@ -158,6 +177,21 @@ export function Who({ slug, data, identity, known, setIdentity, reload, onClose 
             </Receipt>
             <Err>{error}</Err>
             <Btn variant="ink" title="Join tab" busy={busy} disabled={!joinName.trim()} onPress={join} />
+            <Btn variant="dashed" title="Back to the list" onPress={back} />
+          </Anim>
+        )}
+
+        {step === "rename" && (
+          <Anim entering={FADE} className="gap-4">
+            <Receipt pad="px-5 py-2">
+              <ReceiptLabel>Name</ReceiptLabel>
+              <ReceiptRow no={<Icon.User color={colors["paper-2"]} size={16} />} last>
+                <Field className="h-12 border-0 text-paper-ink" value={newName} onChangeText={setNewName} maxLength={40} accessibilityLabel="Name" autoCapitalize="words" autoFocus onSubmitEditing={rename} />
+              </ReceiptRow>
+              <Dashes /><T mono className="pb-1 pt-2.5 text-[11px] leading-4 text-paper-2">Everyone in the tab sees the new name. Expenses and balances stay the same.</T>
+            </Receipt>
+            <Err>{error}</Err>
+            <Btn variant="ink" title="Save" busy={busy} disabled={!newName.trim()} onPress={rename} />
             <Btn variant="dashed" title="Back to the list" onPress={back} />
           </Anim>
         )}

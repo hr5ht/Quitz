@@ -531,6 +531,7 @@ export const Icon = {
   X: svg((p) => <Path d="M6 6l12 12M18 6L6 18" {...p} />),
   Plus: svg((p) => <Path d="M12 4v16M4 12h16" {...p} />),
   Minus: svg((p) => <Path d="M4 12h16" {...p} />),
+  Pencil: svg((p) => <Path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" {...p} />),
   Arrow: svg((p) => <Path d="M4 12h15M13 6l6 6-6 6" {...p} />),
   Check: svg((p) => <Path d="M5 12.5l4.5 4.5L19 7.5" {...p} />),
   Chart: svg((p) => <Path d="M3 3v18h18M8 17v-4M13 17V9M18 17V5" {...p} />),

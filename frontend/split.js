@@ -338,7 +338,33 @@ $("upi-form").onsubmit = async (ev) => {
   }
 };
 
+// The name window, for your own name or, from Admin, anyone's.
+let renaming;
+function openName(m) {
+  renaming = m.id;
+  $("name-eyebrow").textContent = m.id === identity.me ? "You" : "Admin";
+  $("new-name").value = m.name;
+  $("name-error").textContent = "";
+  $("name-sheet").showModal();
+  $("new-name").select();
+}
+$("rename-me").onclick = () => openName(member(identity.me));
+
+$("name-form").onsubmit = async (ev) => {
+  ev.preventDefault();
+  $("name-error").textContent = "";
+  try {
+    await (renaming === identity.me ? call : adminApi)("PUT", `${base}/members/${renaming}/name`, { name: $("new-name").value.trim() });
+    for (const id of ["name-sheet", "who-dialog", "admin-sheet"]) $(id).close();
+    await load();
+    toast("Name saved");
+  } catch (err) {
+    $("name-error").textContent = err.message;
+  }
+};
+
 function showPickerStep(step, title) {
+  $("rename-me").hidden = step !== "list" || !known() || !!data.group;
   $("who-title").textContent = title;
   $("who-sub").hidden = step !== "list";
   $("who-list").hidden = step !== "list";
@@ -1059,6 +1085,7 @@ const ACTIONS = {
   restored: "Restored",
   member_added: "Member added:",
   member_removed: "Member removed:",
+  member_renamed: "Name changed:",
   member_left: "Left the group:",
   upi_set: "UPI ID updated for",
   renamed: "Renamed to",
@@ -1108,6 +1135,8 @@ function renderAdminMembers() {
         $("admin-error").textContent = err.message;
       }
     };
+    const rename = el("button", { type: "button", className: "name-btn", ariaLabel: `Change ${m.name}'s name` }, m.name, icon("pencil"));
+    rename.onclick = () => openName(m);
     const editUpi = el("button", { type: "button", className: "btn tiny", textContent: "UPI" });
     editUpi.onclick = () => openUpi(m);
     if (data.group) {
@@ -1124,7 +1153,7 @@ function renderAdminMembers() {
     }
     return el("li", {},
       avatar(m.name),
-      el("span", { className: "grow" }, el("span", { textContent: m.name }),
+      el("span", { className: "grow" }, rename,
         el("span", { className: "muted", textContent: m.upi_id || "No UPI ID" })),
       el("span", { className: "row" }, editUpi, m.id === data.admin_id ? null : remove),
     );

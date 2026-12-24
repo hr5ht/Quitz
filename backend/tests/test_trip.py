@@ -76,6 +76,48 @@ def test_categories_follow_add_edit_and_undo(con):
     print("categories: kept on add, changed on edit, restored by undo; payments and quick tabs have none")
 
 
+def test_split_by_shares(con):
+    """3 nights and 2 nights of a room: exact to the paisa, opens for editing the same way, and undo brings the shares back."""
+    t = create(trip(), con=con)
+    a, b = t["admin_id"], t["admin_id"] + 1
+    body = lambda w, **k: ExpenseIn(paid_by=a, amount_paise=100001, description="Room", split="shares", weights=w, **k)
+    eid = add_expense(t["slug"], body({a: 3, b: 2}), x_member_token=None, user=None, con=con)["id"]
+    saved = lambda: {k: read(t["slug"], user=None, con=con)["expenses"][0][k] for k in ("shares", "weights")}
+    first = {"shares": {a: 60001, b: 40000}, "weights": {a: 3, b: 2}}
+    assert saved() == first
+    edit_expense(t["slug"], eid, ExpenseIn(paid_by=a, amount_paise=100001, description="Room", split="equal", participants=[a, b],
+                                           version=1), x_member_token=None, user=None, con=con)
+    assert saved() == {"shares": {a: 50001, b: 50000}, "weights": {}}
+    undo(t["slug"], read(t["slug"], user=None, con=con)["activity"][0]["id"], x_member_token=None, user=None, con=con)
+    assert saved() == first
+    for bad in ({}, {a: 0}, {a: 1, 999999: 1}):  # nobody, nobody again, not in this tab
+        with pytest.raises(HTTPException) as e:
+            add_expense(t["slug"], body(bad), x_member_token=None, user=None, con=con)
+        assert e.value.status_code == 400
+    print("shares: 3 and 2 nights split 60001/40000 paise, kept on edit and undo; no shares or strangers refused")
+
+
+def test_offline_expense_sent_twice_is_saved_once(con):
+    t = create(trip(), con=con)
+    con.execute("UPDATE splits SET created_at = created_at - 5000 WHERE slug = ?", (t["slug"],))
+    con.commit()
+    born = read(t["slug"], user=None, con=con)["created_at"]
+    send = lambda cid, at, slug=t["slug"], who=t["admin_id"]: add_expense(slug, ExpenseIn(
+        paid_by=who, amount_paise=1000, description="Chai", split="equal", participants=[who], client_id=cid, added_at=at),
+        x_member_token=None, user=None, con=con)["id"]
+    first = send("phone-1-abc", born + 100)
+    assert send("phone-1-abc", born + 100) == first and send("phone-2-abc", born + 9**9) != first
+    send("phone-3-abc", 5)
+    data = read(t["slug"], user=None, con=con)
+    at = {e["client_id"]: e["created_at"] for e in data["expenses"]}
+    assert len(at) == 3 and at["phone-1-abc"] == born + 100  # the time it was added, not sent
+    assert at["phone-3-abc"] == born and at["phone-2-abc"] <= born + 5010  # wrong clocks: kept between the tab opening and now
+    assert sum(a["action"] == "added" for a in data["activity"]) == 3  # the second send isn't logged either
+    other = create(trip(), con=con)
+    assert send("phone-1-abc", None, other["slug"], other["admin_id"]) != first  # ids are per tab
+    print("offline: sent twice, saved and logged once, at the time it was added; wrong clocks clamped")
+
+
 def test_budget_is_yours_on_every_device(con):
     body = trip()
     body.admin_password = "pass1234"

@@ -43,10 +43,14 @@ class ExpenseIn(BaseModel):
     paid_by: int
     amount_paise: int = Field(gt=0, le=10**10)
     description: str = Field(min_length=1, max_length=100)
-    split: Literal["equal", "exact"]
+    split: Literal["equal", "exact", "shares"]
     participants: List[int] = []  # equal
     shares: Dict[int, int] = {}  # exact: member_id -> paise
+    weights: Dict[int, Annotated[int, Field(ge=0, le=100)]] = {}  # shares: member_id -> how many, e.g. nights stayed
     version: Optional[int] = None  # required on edit
+    # Made on the phone, so an expense sent twice (no reply the first time) is saved once
+    client_id: Optional[str] = Field(default=None, min_length=8, max_length=64)
+    added_at: Optional[int] = None  # added offline and sent later: when it was really added, unix seconds
     kind: Literal["expense", "payment"] = "expense"  # set on create only
     category: Optional[Literal["stay", "travel", "food", "activities", "shopping", "other"]] = None  # trips only
 

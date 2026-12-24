@@ -16,7 +16,7 @@ const tilesHome = $("tiles").parentNode; // the bill's column; on phones the til
 function placeTop() {
   const share = document.querySelector('.top [data-open="share-sheet"]');
   if (wide.matches) share.before($("tiles"), $("upi-line"));
-  else tilesHome.append($("tiles"), $("budget-card"), $("upi-line")); // phone: your budget sits just above your UPI ID
+  else tilesHome.append($("tiles"), $("budget-card"), $("recap-card"), $("upi-line")); // phone: your budget sits just above your UPI ID
   if (data) renderYou();
 }
 placeTop(); wide.addEventListener("change", placeTop);
@@ -88,30 +88,62 @@ async function authHeaders(fresh) {
   return signedIn() ? { Authorization: `Bearer ${await authToken(fresh)}` } : {};
 }
 
+// The server's tab, plus any expenses still waiting to be sent.
+let served = null, noSignal = false;
+function show(tab) {
+  served = tab;
+  data = withWaiting(tab, offline.waiting(slug));
+  if (data.group) identity = { me: data.me }; // your account says who you are; nothing kept on this device
+  render();
+}
+
 async function load() {
+  let tab;
   try {
-    data = await api("GET", base, null, await authHeaders()).catch(async (err) => {
+    await sendWaiting(slug, (w) => call("POST", `${base}/expenses`, w));
+    tab = await api("GET", base, null, await authHeaders()).catch(async (err) => {
       if (err.status !== 401 || !signedIn()) throw err;
       return api("GET", base, null, await authHeaders(true)); // a token gone stale early gets one fresh try
     });
   } catch (err) {
+    noSignal = !err.status;
+    const waiting = offline.waiting(slug).length > 0, gone = err.status === 404;
+    if (gone && !waiting) offline.dropTab(slug);
+    // The last copy: with no signal, or when the tab was deleted before what's waiting got there.
+    const kept = served || offline.tab(slug);
+    if (kept && (!gone || waiting) && (waiting || kept.deletes_at * 1000 > Date.now())) {
+      return show({ ...kept, ended: kept.ended || gone || kept.expires_at * 1000 < Date.now() });
+    }
     // Polling keeps a tab that's already showing; only a first load that fails is "gone".
-    if (data) return;
-    document.title = "Tab not found · quitz";
+    if (data && !data.expenses.some((e) => e.waiting)) return;
+    document.title = noSignal ? "No connection · quitz" : "Tab not found · quitz";
+    if (!gone) {
+      $("gone-tag").textContent = noSignal ? "offline" : "error";
+      $("gone-title").textContent = noSignal ? "No connection" : "This tab didn't load";
+      $("gone-text").textContent = noSignal ? "Open this tab once with signal and it will work without it from then on." : err.message;
+    }
     $("page").hidden = true;
     $("gone").hidden = false;
     $("gone-group").hidden = $("gone-signin").hidden = true; // accounts are switched off for now
     $("gone-signin").href = `/login?next=${encodeURIComponent(location.pathname)}`; // and back here after
     return;
   }
-  if (data.group) {
-    identity = { me: data.me }; // your account says who you are; nothing kept on this device
-  }
-  render();
+  noSignal = false;
+  if (!tab.group) offline.keepTab(slug, tab); // groups are private to an account, so no copy stays behind
+  show(tab);
 }
 
 function render() {
+  $("page").hidden = false;
+  $("gone").hidden = true;
   $("title").textContent = data.name;
+  const waiting = data.expenses.filter((e) => e.waiting && !e.error).length, refused = data.expenses.filter((e) => e.error).length;
+  $("offline-note").hidden = !noSignal && !waiting && !refused;
+  $("offline-note").textContent = [
+    noSignal && "No signal. This is the last copy; you can still add expenses.",
+    waiting && `${plural(waiting, "expense")} waiting to be sent${noSignal ? ". Open this page again when you have signal" : ""}.`,
+    refused && `${plural(refused, "expense")} couldn't be added. Tap to see why.`,
+  ].filter(Boolean).join(" ");
   $("demo-note").hidden = !data.name.endsWith("(demo)"); // /api/demo names it "Quick Tab (demo)"
   document.title = `${data.name} · quitz`;
   // Nothing of the split shows until you've said who you are.
@@ -220,7 +252,7 @@ function setIdentity(next) {
   identity = next;
   saveIdentity(slug, identity);
   claim();
-  render();
+  if (data) render();
 }
 
 // Signed in, who you are in a tab goes on your account, so the tab is on your Home on every device.
@@ -423,7 +455,7 @@ async function call(method, url, body) {
   try {
     return await api(method, url, body, headers);
   } catch (err) {
-    if (err.status === 401 && !data.group) setIdentity({}); // session no longer valid: back to "Who are you?"
+    if (err.status === 401 && !data?.group) setIdentity({}); // session no longer valid: back to "Who are you?"
     throw err;
   }
 }
@@ -585,16 +617,25 @@ $("pay-done").onclick = async (ev) => {
   }
 };
 
-// One line on your bill: who you pay (with Pay), or who pays you.
+// WhatsApp with the message written; you pick the chat there, since quitz never asks for phone numbers.
+function remindLink(p) {
+  const what = data.name.startsWith("Quick Tab") ? "on our quitz tab" : `for ${data.name}`;
+  const text = `Hi ${nameOf(p.from)}, you owe ${nameOf(p.to)} ${money(p.amount_paise)} ${what}. Settle up here: ${ORIGIN}${location.pathname}`;
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
+// One line on your bill: who you pay (with Pay), or who pays you (with Remind).
 function paymentRow(p) {
   const paying = p.from === identity.me;
   const other = member(paying ? p.to : p.from);
-  const me = member(identity.me);
-  const sub = paying ? other.upi_id || "No UPI ID yet, cash only" : me.upi_id ? "Pays you" : "Pays you · add your UPI ID to get paid";
+  const sub = paying ? other.upi_id || "No UPI ID yet, cash only" : "Pays you";
   let pay = null;
   if (paying) {
     pay = el("button", { type: "button", className: "btn tiny ink live-only", textContent: "Pay" });
     pay.onclick = () => openSettle(p);
+  } else {
+    pay = el("a", { className: "btn tiny live-only", target: "_blank", rel: "noopener", href: remindLink(p), textContent: "Remind" });
+    pay.setAttribute("aria-label", `Remind ${other.name} on WhatsApp`);
   }
   return el("li", { className: "pay-row" },
     avatar(other.name),
@@ -670,6 +711,9 @@ async function loadBudget() {
 }
 function renderTrip() {
   $("cat-field").hidden = !data.trip;
+  const spent = liveExpenses();
+  $("recap-card").hidden = !known() || !spent.length || !data.trip || !(data.ended || calDay(data.trip.ends_on) <= new Date());
+  $("recap-of").textContent = plural(spent.length, "expense");
   loadBudget();
   const budget = myBudget();
   $("budget-card").hidden = !data.trip || !known() || budget === undefined; // shown once it's loaded
@@ -723,7 +767,7 @@ $("who-dialog").addEventListener("close", () => data && askBudget());
 
 // Newest first, grouped by day. Each row says what it means for you, not just the total.
 function renderExpenses() {
-  const live = data.expenses.filter((e) => !e.deleted);
+  const live = data.expenses.filter((e) => !e.deleted || e.error);
   $("exp-count").textContent = live.length || "";
   if (!live.length) {
     const add = el("button", { type: "button", className: "btn ink small live-only" }, icon("plus"), "Add the first expense");
@@ -774,6 +818,7 @@ function expenseRow(e) {
       note = mine ? `You owe ${rupees(mine)}` : "Not in this one";
       tone = mine ? "neg" : "";
     }
+    if (e.waiting) [sub, note, tone] = e.error ? ["Couldn't be added", "Not counted", "neg"] : ["Waiting to send", note, tone];
   }
   const row = el("button", { type: "button", className: "exp-row" },
     payment ? el("span", { className: "tick" }, icon("check")) : avatar(nameOf(e.paid_by)),
@@ -797,11 +842,24 @@ function openExpense(e) {
       el("h3", { textContent: "Split between" }),
       el("ul", { className: "list" }, ...Object.entries(e.shares).map(([id, s]) => el("li", {},
         avatar(nameOf(Number(id))),
-        el("span", { className: "grow", textContent: label(Number(id)) }),
+        el("span", { className: "grow", textContent: `${label(Number(id))}${e.weights[id] ? ` · ${plural(e.weights[id], "share")}` : ""}` }),
         el("span", { className: "amount", textContent: rupees(s) }),
       ))),
     ]),
   );
+  $("exp-foot").classList.toggle("live-only", !e.waiting);
+  $("exp-delete").textContent = e.waiting ? "Remove" : "Delete";
+  $("exp-edit").textContent = e.waiting ? "Try again" : "Edit";
+  if (e.waiting) { // only on this device so far
+    $("exp-detail").prepend(el("p", { className: e.error ? "error" : "muted", textContent: e.error ? `Couldn't be added: ${e.error}`
+      : "Waiting to send. It's only on this device until you have signal." }));
+    $("exp-edit").hidden = false;
+    $("exp-foot").classList.add("two");
+    const then = (fn) => () => { $("expense-sheet").close(); fn(); load(); };
+    $("exp-delete").onclick = then(() => offline.drop(slug, e.client_id));
+    $("exp-edit").onclick = then(() => offline.mark(slug, e.client_id, undefined));
+    return openSheet("expense-sheet");
+  }
   // A payment is undone by deleting it, not edited.
   $("exp-edit").hidden = payment;
   $("exp-edit").parentElement.classList.toggle("two", !payment);
@@ -827,11 +885,38 @@ function buildMemberInputs() {
     el("div", { className: "exact-row" },
       el("span", { textContent: m.name }),
       el("input", { type: "text", inputMode: "decimal", placeholder: "0", className: "exact", name: String(m.id) }))));
+  $("shares-rows").replaceChildren(...data.members.map((m) => {
+    const key = (by, ic, what) => {
+      const b = el("button", { type: "button", className: "icon-btn sm" }, icon(ic));
+      b.setAttribute("aria-label", `${what} for ${m.name}`);
+      b.onclick = () => { weights[m.id] = Math.min(100, Math.max(0, weights[m.id] + by)); showShares(); };
+      return b;
+    };
+    const count = el("output", {}), gets = el("span", { className: "gets" });
+    count.dataset.id = gets.dataset.id = m.id;
+    return el("div", { className: "exact-row" }, el("span", { textContent: m.name }), gets,
+      el("div", { className: "stepper" }, key(-1, "minus", "One share less"), count, key(1, "plus", "One share more")));
+  }));
+  setWeights(() => 1);
 }
+
+// Split by shares: how many each person has. The server does the same sum, so what you see here is what's saved.
+let weights = {};
+function setWeights(of) {
+  weights = Object.fromEntries(data.members.map((m) => [m.id, of(m.id)]));
+  showShares();
+}
+function showShares() {
+  const gets = splitShares(toPaise($("amount").value) || 0, data.members.map((m) => m.id), weights);
+  $("shares-rows").querySelectorAll("output").forEach((o) => (o.textContent = weights[o.dataset.id]));
+  $("shares-rows").querySelectorAll(".gets").forEach((s) => (s.textContent = gets[s.dataset.id] ? rupees(gets[s.dataset.id]) : ""));
+}
+$("amount").addEventListener("input", showShares);
 
 function showSplitType() {
   $("equal-box").hidden = splitType() !== "equal";
   $("exact-box").hidden = splitType() !== "exact";
+  $("shares-box").hidden = splitType() !== "shares";
 }
 document.querySelectorAll("input[name=split]").forEach((r) => (r.onchange = showSplitType));
 
@@ -844,7 +929,9 @@ function startEdit(e) {
   const ids = Object.keys(e.shares).map(Number);
   const amounts = Object.values(e.shares);
   const isEqual = Math.max(...amounts) - Math.min(...amounts) <= 1;
-  document.querySelector(`input[name=split][value=${isEqual ? "equal" : "exact"}]`).checked = true;
+  const byShares = Object.keys(e.weights).length > 0;
+  document.querySelector(`input[name=split][value=${byShares ? "shares" : isEqual ? "equal" : "exact"}]`).checked = true;
+  setWeights((id) => (byShares ? e.weights[id] || 0 : ids.includes(id) ? 1 : 0));
   $("equal-box").querySelectorAll("input").forEach((c) => (c.checked = ids.includes(Number(c.value))));
   $("exact-box").querySelectorAll("input").forEach((i) => (i.value = e.shares[i.name] ? plainAmount(e.shares[i.name]) : ""));
   showSplitType();
@@ -859,6 +946,7 @@ function resetForm() {
   $("expense-form").reset();
   $("form-payer").textContent = "Paid by you";
   $("equal-box").querySelectorAll("input").forEach((c) => (c.checked = true));
+  setWeights(() => 1);
   showSplitType();
   $("form-title").textContent = "Add expense";
   $("save").textContent = "Add expense";
@@ -877,6 +965,17 @@ document.addEventListener("keydown", (ev) => {
   ev.preventDefault();
   $("fab").click();
 });
+
+// A new expense, kept on this device when there's no signal. Its id makes a second send harmless.
+async function addOrKeep(body) {
+  const item = { ...body, client_id: offline.newId(), added_at: Math.floor(Date.now() / 1000) };
+  try {
+    await call("POST", `${base}/expenses`, item);
+  } catch (err) {
+    if (err.status || data.group) throw err;
+    try { offline.add(slug, item); } catch { throw err; } // this browser keeps nothing: say it wasn't added
+  }
+}
 
 $("expense-form").onsubmit = async (ev) => {
   ev.preventDefault();
@@ -902,6 +1001,12 @@ $("expense-form").onsubmit = async (ev) => {
       error.textContent = "Pick at least one person.";
       return;
     }
+  } else if (body.split === "shares") {
+    body.weights = weights;
+    if (!Object.values(weights).some(Boolean)) {
+      error.textContent = "Give at least one person a share.";
+      return;
+    }
   } else {
     body.shares = {};
     for (const i of $("exact-box").querySelectorAll("input")) {
@@ -923,11 +1028,11 @@ $("expense-form").onsubmit = async (ev) => {
   try {
     const wasEditing = editing;
     if (editing) await call("PUT", `${base}/expenses/${editing.id}`, { ...body, version: editing.version });
-    else await call("POST", `${base}/expenses`, body);
+    else await addOrKeep(body);
     $("form-sheet").close();
     resetForm();
     await load();
-    toast(wasEditing ? "Changes saved" : `Added ${body.description}`);
+    toast(wasEditing ? "Changes saved" : noSignal ? `Kept ${body.description}. It's sent once you have signal` : `Added ${body.description}`);
   } catch (err) {
     error.textContent = err.message;
   } finally {
@@ -1125,161 +1230,204 @@ function fit(ctx, text, maxWidth) {
   return text + "…";
 }
 
-$("download-png").onclick = async (ev) => {
-  const button = ev.currentTarget;
+// The tab's receipt, drawn on a canvas: the page's own paper, fonts and colours, zigzag torn edges top and bottom.
+// body(pen) prints the middle; the top (the tab, what was spent) and the barcode at the bottom are always the same.
+async function receiptCanvas(line, body) {
+  const css = getComputedStyle(document.documentElement), v = (n) => css.getPropertyValue(n).trim();
+  const C = { bg: v("--bg"), paper: v("--paper"), ink: v("--paper-ink"), muted: v("--paper-2"), rule: v("--rule"), pos: v("--pos-p"), neg: v("--neg-p") };
+  const MONO = v("--mono"), DISPLAY = v("--display");
+  await Promise.all([`400 14px ${MONO}`, `800 26px ${DISPLAY}`].map((f) => document.fonts.load(f)));
+  const logo = await new Promise((done) => {
+    const img = new Image();
+    img.onload = () => done(img);
+    img.onerror = () => done(null); // no logo, just the word
+    img.src = `/static/${document.documentElement.classList.contains("dark") ? "logo" : "logo-ink"}.svg`;
+  });
+  const total = liveExpenses().reduce((a, e) => a + e.amount_paise, 0);
+  const code = location.pathname.split("/").pop(); // the tab's random ID, as in its link
+  const created = new Date(data.created_at * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+
+  const W = 576, M = 32, X0 = M, X1 = W - M, P = 32, L = X0 + P, R = X1 - P, T = 16, D = 9; // 512 wide paper: 32 teeth of 16px
+
+  // Drawn twice: once to measure the height, once for real.
+  const draw = (ctx, H) => {
+    const font = (size, weight = 400, family = MONO) => (ctx.font = `${weight} ${size}px ${family}`);
+    const text = (str, x, y, color, size = 14, weight = 400, align = "left", family = MONO) => {
+      font(size, weight, family);
+      ctx.fillStyle = color;
+      ctx.textAlign = align;
+      ctx.fillText(str, x, y);
+      return ctx.measureText(str).width;
+    };
+    // One receipt line: label on the left (shortened to fit), value on the right.
+    const row = (left, right, lc = C.ink, rc = lc, size = 14, gap = 23, mine = false) => {
+      if (mine) { // your own line, tinted like on the tab
+        ctx.save(); ctx.globalAlpha = 0.16; ctx.fillStyle = C.pos;
+        ctx.fillRect(L - 10, y + 7, R - L + 20, 23);
+        ctx.restore();
+      }
+      y += gap;
+      const w = text(right, R, y, rc, size, 400, "right");
+      font(size);
+      text(fit(ctx, left, R - L - w - 16), L, y, lc, size);
+      return w;
+    };
+    const rule = () => {
+      y += 18;
+      ctx.strokeStyle = C.rule; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(L, y + 0.5); ctx.lineTo(R, y + 0.5); ctx.stroke();
+      ctx.setLineDash([]);
+      y += 4;
+    };
+    const label = (str) => { y += 24; text(str, L, y, C.muted, 12); y -= 2; };
+
+    // the table, then the paper with zigzag torn edges and a soft shadow
+    ctx.fillStyle = C.bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.beginPath();
+    ctx.moveTo(X0, M + D);
+    for (let x = X0; x < X1; x += T) { ctx.lineTo(x + T / 2, M); ctx.lineTo(x + T, M + D); }
+    ctx.lineTo(X1, H - M - D);
+    for (let x = X1; x > X0; x -= T) { ctx.lineTo(x - T / 2, H - M); ctx.lineTo(x - T, H - M - D); }
+    ctx.closePath();
+    ctx.save();
+    ctx.shadowColor = "rgb(0 0 0 / .35)"; ctx.shadowBlur = 32; ctx.shadowOffsetY = 14;
+    ctx.fillStyle = C.paper; ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = C.rule; ctx.lineWidth = 1; ctx.stroke();
+
+    // quitz, centred, with its mark and line
+    let y = M + D + 44;
+    font(28, 800, DISPLAY);
+    const word = ctx.measureText("quitz").width, mark = logo ? 28 + 10 : 0;
+    const bx = W / 2 - (mark + word) / 2;
+    if (logo) ctx.drawImage(logo, bx, y - 24, 28, 28);
+    text("quitz", bx + mark, y, C.ink, 28, 800, "left", DISPLAY);
+    y += 24;
+    text(line, W / 2, y, C.muted, 12, 400, "center");
+
+    rule();
+    row("No.", `#${code}`, C.muted, C.ink);
+    if (data.trip) row("Trip", `${data.name} · ${tripDates(data.trip.starts_on, data.trip.ends_on)}`, C.muted, C.ink);
+    row("Created", created, C.muted, C.ink);
+    row("People", String(data.members.length), C.muted, C.ink);
+
+    rule();
+    row("Spent", money(total), C.ink, C.ink, 17, 28);
+
+    rule();
+    body({ C, row, rule, label });
+
+    // the stamp: green when everyone's square, red while money is still owed
+    y += 54;
+    const owing = data.settlement.length > 0, stamp = owing ? "SETTLE UP" : "ALL SQUARE", sc = owing ? C.neg : C.pos;
+    ctx.save();
+    ctx.translate(W / 2, y);
+    ctx.rotate(-9 * Math.PI / 180);
+    font(22, 800, DISPLAY);
+    const sw = ctx.measureText(stamp).width + 32;
+    ctx.strokeStyle = sc; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(-sw / 2, -22, sw, 40, 7); ctx.stroke();
+    text(stamp, 0, 6, sc, 22, 800, "center", DISPLAY);
+    ctx.restore();
+    y += 28;
+
+    rule();
+    // A barcode made from the tab's code: decoration only, the same bars every time for the same tab.
+    y += 12;
+    let seed = [...code].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+    const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32;
+    ctx.fillStyle = C.ink;
+    for (let x = W / 2 - 120; x < W / 2 + 118;) {
+      const bw = 1 + Math.floor(rnd() * 3);
+      ctx.fillRect(x, y, bw, 46);
+      x += bw + 1 + Math.floor(rnd() * 3);
+    }
+    y += 46 + 18;
+    text(`* ${code} *`, W / 2, y, C.muted, 11, 400, "center");
+    y += 28;
+    text("Thank you for splitting with quitz", W / 2, y, C.ink, 13, 400, "center");
+    y += 19;
+    text("quitz.tech", W / 2, y, C.muted, 11, 400, "center");
+    return y + 34 + D + M;
+  };
+  const H = draw(el("canvas").getContext("2d"), 0);
+  const canvas = el("canvas", { width: W * 2, height: H * 2 }); // 2x, sharp on phones
+  const ctx = canvas.getContext("2d");
+  ctx.scale(2, 2);
+  draw(ctx, H);
+  return canvas;
+}
+
+async function saveImage(button, make, suffix) {
   button.disabled = true;
   try {
-    // The tab's receipt, drawn on a canvas: the page's own paper, fonts and colours, zigzag torn edges top and bottom.
-    const css = getComputedStyle(document.documentElement), v = (n) => css.getPropertyValue(n).trim();
-    const C = { bg: v("--bg"), paper: v("--paper"), ink: v("--paper-ink"), muted: v("--paper-2"), rule: v("--rule"), pos: v("--pos-p"), neg: v("--neg-p") };
-    const MONO = v("--mono"), DISPLAY = v("--display");
-    await Promise.all([`400 14px ${MONO}`, `800 26px ${DISPLAY}`].map((f) => document.fonts.load(f)));
-    const logo = await new Promise((done) => {
-      const img = new Image();
-      img.onload = () => done(img);
-      img.onerror = () => done(null); // no logo, just the word
-      img.src = `/static/${document.documentElement.classList.contains("dark") ? "logo" : "logo-ink"}.svg`;
-    });
-    const money = (p) => rupees(p).replace(/\.00$/, ""); // ₹650, not ₹650.00
-    const expenses = liveExpenses();
-    const total = expenses.reduce((a, e) => a + e.amount_paise, 0);
-    const payments = data.expenses.filter((e) => !e.deleted && e.kind === "payment").reverse();
-    const payee = (e) => Number(Object.keys(e.shares)[0]);
-    const code = location.pathname.split("/").pop(); // the tab's random ID, as in its link
-    const created = new Date(data.created_at * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
-
-    const W = 576, M = 36, X0 = M, X1 = W - M, P = 32, L = X0 + P, R = X1 - P, T = 16, D = 9; // 512 wide paper: 32 teeth of 16px
-
-    // Drawn twice: once to measure the height, once for real.
-    const draw = (ctx, H) => {
-      const font = (size, weight = 400, family = MONO) => (ctx.font = `${weight} ${size}px ${family}`);
-      const text = (str, x, y, color, size = 14, weight = 400, align = "left", family = MONO) => {
-        font(size, weight, family);
-        ctx.fillStyle = color;
-        ctx.textAlign = align;
-        ctx.fillText(str, x, y);
-        return ctx.measureText(str).width;
-      };
-      // One receipt line: label on the left (shortened to fit), value on the right.
-      const row = (left, right, lc = C.ink, rc = lc, size = 14, gap = 23) => {
-        y += gap;
-        const w = text(right, R, y, rc, size, 400, "right");
-        font(size);
-        text(fit(ctx, left, R - L - w - 16), L, y, lc, size);
-        return w;
-      };
-      const rule = () => {
-        y += 18;
-        ctx.strokeStyle = C.rule; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
-        ctx.beginPath(); ctx.moveTo(L, y + 0.5); ctx.lineTo(R, y + 0.5); ctx.stroke();
-        ctx.setLineDash([]);
-        y += 4;
-      };
-      const label = (str) => { y += 24; text(str, L, y, C.muted, 12); y -= 2; };
-
-      // the table, then the paper with zigzag torn edges and a soft shadow
-      ctx.fillStyle = C.bg;
-      ctx.fillRect(0, 0, W, H);
-      ctx.beginPath();
-      ctx.moveTo(X0, M + D);
-      for (let x = X0; x < X1; x += T) { ctx.lineTo(x + T / 2, M); ctx.lineTo(x + T, M + D); }
-      ctx.lineTo(X1, H - M - D);
-      for (let x = X1; x > X0; x -= T) { ctx.lineTo(x - T / 2, H - M); ctx.lineTo(x - T, H - M - D); }
-      ctx.closePath();
-      ctx.save();
-      ctx.shadowColor = "rgb(0 0 0 / .35)"; ctx.shadowBlur = 32; ctx.shadowOffsetY = 14;
-      ctx.fillStyle = C.paper; ctx.fill();
-      ctx.restore();
-      ctx.strokeStyle = C.rule; ctx.lineWidth = 1; ctx.stroke();
-
-      // quitz, centred, with its mark and line
-      let y = M + D + 44;
-      font(28, 800, DISPLAY);
-      const word = ctx.measureText("quitz").width, mark = logo ? 28 + 10 : 0;
-      const bx = W / 2 - (mark + word) / 2;
-      if (logo) ctx.drawImage(logo, bx, y - 24, 28, 28);
-      text("quitz", bx + mark, y, C.ink, 28, 800, "left", DISPLAY);
-      y += 24;
-      text("Split it. Settle it. Call it quits.", W / 2, y, C.muted, 12, 400, "center");
-
-      rule();
-      row("No.", `#${code}`, C.muted, C.ink);
-      if (data.trip) row("Trip", `${data.name} · ${tripDates(data.trip.starts_on, data.trip.ends_on)}`, C.muted, C.ink);
-      row("Created", created, C.muted, C.ink);
-      row("People", String(data.members.length), C.muted, C.ink);
-
-      rule();
-      row("Spent", money(total), C.ink, C.ink, 17, 28);
-
-      rule();
-      const left = data.settlement;
-      label(left.length ? "SETTLE UP" : "NOBODY OWES ANYTHING");
-      for (const p of left) {
-        if (p.from === identity.me || p.to === identity.me) { // your own line, tinted like on the tab
-          ctx.save(); ctx.globalAlpha = 0.16; ctx.fillStyle = C.pos;
-          ctx.fillRect(L - 10, y + 7, R - L + 20, 23);
-          ctx.restore();
-        }
-        row(`${nameOf(p.from)} pays ${nameOf(p.to)}`, money(p.amount_paise));
-      }
-
-      // money already handed over, with how it was paid on the right
-      if (payments.length) {
-        rule();
-        label("TRANSFERS");
-        for (const p of payments) row(`${nameOf(p.paid_by)} paid ${nameOf(payee(p))}`, `${money(p.amount_paise)} · ${payMethod(p)}`, C.ink, C.muted);
-      }
-
-      // the stamp: green when everyone's square, red while money is still owed
-      y += 54;
-      const stamp = left.length ? "SETTLE UP" : "ALL SQUARE", sc = left.length ? C.neg : C.pos;
-      ctx.save();
-      ctx.translate(W / 2, y);
-      ctx.rotate(-9 * Math.PI / 180);
-      font(22, 800, DISPLAY);
-      const sw = ctx.measureText(stamp).width + 32;
-      ctx.strokeStyle = sc; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.roundRect(-sw / 2, -22, sw, 40, 7); ctx.stroke();
-      text(stamp, 0, 6, sc, 22, 800, "center", DISPLAY);
-      ctx.restore();
-      y += 28;
-
-      rule();
-      // A barcode made from the tab's code: decoration only, the same bars every time for the same tab.
-      y += 12;
-      let seed = [...code].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
-      const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32;
-      ctx.fillStyle = C.ink;
-      for (let x = W / 2 - 120; x < W / 2 + 118;) {
-        const bw = 1 + Math.floor(rnd() * 3);
-        ctx.fillRect(x, y, bw, 46);
-        x += bw + 1 + Math.floor(rnd() * 3);
-      }
-      y += 46 + 18;
-      text(`* ${code} *`, W / 2, y, C.muted, 11, 400, "center");
-      y += 28;
-      text("Thank you for splitting with quitz", W / 2, y, C.ink, 13, 400, "center");
-      y += 19;
-      text("quitz.tech", W / 2, y, C.muted, 11, 400, "center");
-      return y + 34 + D + M;
-    };
-    const H = draw(el("canvas").getContext("2d"), 0);
-    const canvas = el("canvas", { width: W * 2, height: H * 2 }); // 2x, sharp on phones
-    const ctx = canvas.getContext("2d");
-    ctx.scale(2, 2);
-    draw(ctx, H);
-
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-    await saveFile(blob, "png", "image/png");
+    const canvas = await make();
+    await saveFile(await new Promise((resolve) => canvas.toBlob(resolve, "image/png")), "png", "image/png", suffix);
   } catch (err) {
     alert(`Couldn't make the image: ${err.message || err}`);
   } finally {
     button.disabled = false;
   }
-};
+}
 
-async function saveFile(blob, ext, type) {
-  const file = new File([blob], `${data.name.replace(/[^\w -]/g, "").trim() || "quitz"}.${ext}`, { type });
+$("download-png").onclick = (ev) => saveImage(ev.currentTarget, () => receiptCanvas("Split it. Settle it. Call it quits.", ({ C, row, rule, label }) => {
+  const payments = data.expenses.filter((e) => !e.deleted && e.kind === "payment").reverse();
+  label(data.settlement.length ? "SETTLE UP" : "NOBODY OWES ANYTHING");
+  for (const p of data.settlement) {
+    row(`${nameOf(p.from)} pays ${nameOf(p.to)}`, money(p.amount_paise), C.ink, C.ink, 14, 23, p.from === identity.me || p.to === identity.me);
+  }
+  // money already handed over, with how it was paid on the right
+  if (!payments.length) return;
+  rule();
+  label("TRANSFERS");
+  for (const p of payments) {
+    row(`${nameOf(p.paid_by)} paid ${nameOf(Number(Object.keys(p.shares)[0]))}`, `${money(p.amount_paise)} · ${payMethod(p)}`, C.ink, C.muted);
+  }
+}));
+
+// ---------- trip recap ----------
+
+// Where the money went: by category (biggest first), by day (oldest first) and the biggest expense.
+// Expenses carry the time they were added, not a date of their own, so that is the day they count under.
+function recapOf() {
+  const all = liveExpenses().reverse(), sum = (list) => list.reduce((t, e) => t + e.amount_paise, 0);
+  const cats = CATS.map(([k, name]) => [name, sum(all.filter((e) => (e.category || "other") === k))]).filter(([, p]) => p).sort((a, b) => b[1] - a[1]);
+  const first = calDay(data.trip.starts_on), after = calDay(data.trip.ends_on);
+  after.setDate(after.getDate() + 1);
+  const days = new Map();
+  for (const e of all) {
+    const d = new Date(e.created_at * 1000);
+    const day = d < first ? "Before the trip" : d >= after ? "After the trip" : d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+    days.set(day, [...(days.get(day) || []), e]);
+  }
+  return { total: sum(all), cats, days: [...days].map(([day, list]) => [day, sum(list), list]), count: all.length,
+    biggest: all.reduce((a, e) => (e.amount_paise > a.amount_paise ? e : a)) };
+}
+
+const recapCanvas = () => receiptCanvas("Trip recap", ({ C, row, rule, label }) => {
+  const r = recapOf();
+  label("WHERE IT WENT");
+  for (const [name, paise] of r.cats) row(name, `${money(paise)} · ${Math.round((100 * paise) / r.total)}%`);
+  rule();
+  label("DAY BY DAY");
+  for (const [day, paise, list] of r.days) {
+    row(day, money(paise), C.ink, C.ink, 14, 28);
+    if (r.count <= 60) for (const e of list) row(`  ${e.description} · ${nameOf(e.paid_by)}`, money(e.amount_paise), C.muted); // more than that and it's a CSV
+  }
+  rule();
+  label("BIGGEST EXPENSE");
+  row(`${r.biggest.description} · ${nameOf(r.biggest.paid_by)} paid`, money(r.biggest.amount_paise));
+});
+
+$("recap-card").onclick = async () => {
+  $("recap-body").replaceChildren(await recapCanvas());
+  openSheet("recap-sheet");
+};
+$("recap-save").onclick = (ev) => saveImage(ev.currentTarget, async () => $("recap-body").firstElementChild, " recap");
+
+async function saveFile(blob, ext, type, suffix = "") {
+  const file = new File([blob], `${data.name.replace(/[^\w -]/g, "").trim() || "quitz"}${suffix}.${ext}`, { type });
   // Phones get the share sheet (straight to WhatsApp). Laptops download, even where they could share (macOS).
   if (IS_PHONE && navigator.canShare && navigator.canShare({ files: [file] })) {
     await navigator.share({ files: [file], title: data.name }).catch(() => {});
@@ -1315,6 +1463,16 @@ $("ended-csv").onclick = $("download-csv").onclick;
 load().then(() => data && claim());
 // ponytail: 15s polling for "live" updates, switch to SSE if it ever feels laggy
 setInterval(() => { if (!document.hidden && data) load(); }, 15000);
+window.addEventListener("online", load); // signal's back: send what's waiting now, not at the next poll
+
+// The page itself without signal (sw.js). The first visit loaded before the worker was there, so hand it what this page used.
+navigator.serviceWorker?.register("/sw.js").then(async () => {
+  const kept = await caches.open("quitz-1");
+  if (await kept.match("/g/")) return;
+  const used = performance.getEntriesByType("resource").map((r) => new URL(r.name)).filter((u) => u.origin === location.origin && u.pathname.startsWith("/static/"));
+  await Promise.all([...new Set(used.map((u) => u.pathname))].map((p) => kept.add(p)));
+  await kept.put("/g/", await fetch(location.pathname));
+}).catch(() => {}); // not over https, or switched off: everything else still works
 
 // The join code in Share: "K7M 4QX", typed on quitz.tech or in the app. Only the admin sees the switch, and the code while it's off
 function renderCode() {

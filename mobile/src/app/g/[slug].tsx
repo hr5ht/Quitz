@@ -13,10 +13,11 @@ import { FADE, GlassBar, usePrintRefresh, Anim, Avatar, Tap, Btn, Dashes, Err, F
 import { Bill, Budget, CodeCard, SettleSheet } from "@/components/cards";
 import { Who } from "@/components/who";
 import { accountHeaders, claimTab, isSignedIn } from "@/lib/auth";
-import { api, ApiError, catName, forgetTab, leftText, lifeOf, loadIdentity, plural, rupees, saveIdentity, tripDates, UPI_HINT, type Expense, type Identity, type Payment, type Tab } from "@/lib/api";
+import { openTab } from "@/lib/offline";
+import { api, ApiError, calDay, catName, leftText, lifeOf, loadIdentity, plural, rupees, saveIdentity, tripDates, UPI_HINT, type Expense, type Identity, type Payment, type Tab } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
 
-type SheetName = "balances" | "share" | "activity" | "admin" | "form" | "summary" | "settle" | null;
+type SheetName = "balances" | "share" | "activity" | "admin" | "form" | "summary" | "recap" | "settle" | null;
 
 export default function TabScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
@@ -48,28 +49,33 @@ export default function TabScreen() {
 
   const load = useCallback(async () => {
     try {
-      const d = await api<Tab>("GET", base, undefined, await accountHeaders());
+      const d = await openTab(slug, await accountHeaders());
+      if (d.signedOut) setIdentity({}); // back to "Who are you?", and then they're sent
       latest.current = d;
       setData(d);
       setLoadError("");
       return d;
     } catch (err) {
-      if (err instanceof ApiError && err.status === 404) setLoadError("Tabs are deleted a day after they close, or the link is wrong.");
+      if (err instanceof ApiError && err.status === 404) {
+        setLoadError("Tabs are deleted a day after they close, or the link is wrong.");
+        if (latest.current?.expenses.some((e) => e.waiting)) setData((latest.current = null)); // the last unsent expense was removed
+      }
       else if (!latest.current) setLoadError((err as Error).message);
     }
-  }, [base]);
+  }, [slug, setIdentity]);
   const refresh = usePrintRefresh(load, insets.top + 51);
 
   // Opening a link saves the tab on this phone once it loads, so it's in My tabs even before you pick a name.
-  // A link that doesn't exist is never saved (and dropped if it was).
+  // A link that doesn't exist is never saved (and dropped if it was). No signal: this phone's last copy.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on open; state is set after the request
     Promise.all([loadIdentity(slug), load()]).then(([i, d]) => {
       if (d?.group) i = { me: d.me ?? undefined }; // your account says who you are; nothing kept on this phone
+      if (d?.signedOut) i = {};
       idRef.current = i;
       setIdentityState(i);
       if (d?.group) return;
-      if (!d) return forgetTab(slug);
+      if (!d) return; // gone (openTab forgot it), or no signal the first time
       saveIdentity(slug, i);
       // Opening a tab signed in ties it to your account: tabs you made, opened from a link, or had from before.
       if (i.me != null) isSignedIn().then((yes) => yes && claimTab(slug, i).catch(() => {}));
@@ -95,8 +101,8 @@ export default function TabScreen() {
       <SafeAreaView className="flex-1 bg-bg">
         {/* Padding lives on an inner view: SafeAreaView sets its own and overrides className padding. */}
         <Anim entering={FADE} className="gap-4 px-5 pt-16">
-          <Tag>not found</Tag>
-          <T className="text-[44px] font-bold leading-[48px]">Tab not found</T>
+          <Tag>{loadError.startsWith("Tabs are") ? "not found" : "error"}</Tag>
+          <T className="text-[44px] font-bold leading-[48px]">{loadError.startsWith("Tabs are") ? "Tab not found" : "This tab didn't load"}</T>
           <T className="leading-6 text-muted">{loadError}</T>
           <Btn variant="ink" title="Back to my tabs" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} />
         </Anim>
@@ -157,7 +163,13 @@ export default function TabScreen() {
 
   const me = member(identity.me!)!;
   const live = liveExpenses(data);
-  const shown = data.expenses.filter((e) => !e.deleted);
+  const shown = data.expenses.filter((e) => !e.deleted || e.error);
+  const waiting = shown.filter((e) => e.waiting && !e.error).length, refused = shown.filter((e) => e.error).length;
+  const unsent = [
+    data.offline && "No signal. This is the last copy; you can still add expenses.",
+    waiting && `${plural(waiting, "expense")} waiting to be sent${data.offline ? ". Open quitz again when you have signal" : ""}.`,
+    refused && `${plural(refused, "expense")} couldn't be added. Tap to see why.`,
+  ].filter(Boolean).join(" ");
   const dayOf = (t: number) => {
     const d = new Date(t * 1000), now = new Date();
     const days = Math.round((new Date(now.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86400000);
@@ -203,6 +215,12 @@ export default function TabScreen() {
           )}
         </Anim>
 
+        {!!unsent && (
+          <View accessibilityLiveRegion="polite" className="rounded-xl border border-dashed p-3.5" style={{ borderColor: `${colors.accent}99` }}>
+            <T className="text-sm leading-5 text-muted">{unsent}</T>
+          </View>
+        )}
+
         {data.ended && (
           <View className="gap-3 rounded-2xl border border-line bg-surface p-5">
             <T className="text-[22px] font-bold">This tab closed {when(data.expires_at)}</T>
@@ -223,6 +241,17 @@ export default function TabScreen() {
 
         {/* a trip's budget: yours alone, just above your UPI ID as on the website */}
         {data.trip && <Budget key={`budget-${me.id}`} c={c} />}
+
+        {/* a trip from its last day on: where the money went, as a receipt to share */}
+        {data.trip && live.length > 0 && (data.ended || calDay(data.trip.ends_on) <= new Date()) && (
+          <Tap accessibilityRole="button" accessibilityLabel="Trip recap" onPress={() => setSheet("recap")}
+            className="h-14 flex-row items-center gap-2.5 rounded-xl border border-line-2 bg-surface pl-4 pr-1.5">
+            <Icon.Receipt color={colors.accent} size={18} />
+            <T className="flex-1 text-[14px] font-semibold" numberOfLines={1}>Trip recap</T>
+            <T mono className="text-[12px] text-muted">{plural(live.length, "expense")}</T>
+            <View className="h-10 justify-center rounded-lg border border-line-2 bg-surface-2 px-3.5"><T className="text-sm font-semibold">View</T></View>
+          </Tap>
+        )}
 
         {/* keyed by person: another person's form starts empty */}
         {!data.ended && <UpiBox key={`upi-${me.id}`} c={c} />}
@@ -248,12 +277,12 @@ export default function TabScreen() {
                 const to = payee(e);
                 const ways = Object.keys(e.shares).length;
                 const lent = e.amount_paise - mine;
-                const [note, tone] = payment
+                const [note, tone] = e.error ? ["Not counted", "text-owe"] : payment
                   ? [e.paid_by === identity.me ? "You paid" : to === identity.me ? "Paid to you" : `Between ${nameOf(e.paid_by)} and ${nameOf(to)}`, to === identity.me ? "text-owed" : "text-muted"]
                   : e.paid_by === identity.me ? [lent ? `You lent ${rupees(lent)}` : "Just you", lent ? "text-owed" : "text-muted"]
                   : [mine ? `You owe ${rupees(mine)}` : "Not in this one", mine ? "text-owe" : "text-muted"];
                 return (
-                  <View key={e.id}>
+                  <View key={e.waiting ? e.client_id : e.id}>
                     {newDay && <T className={`px-3 pb-2 text-[13px] text-muted ${i ? "pt-5" : ""}`}>{day}</T>}
                     <Tap onPress={() => setDetail(e)} className="flex-row items-center gap-3 rounded-2xl px-3 py-3.5">
                       {payment
@@ -262,7 +291,7 @@ export default function TabScreen() {
                       <View className="flex-1 gap-0.5">
                         <T className="text-[15px] font-medium" numberOfLines={1}>{payment ? `${label(e.paid_by)} paid ${label(to)}` : e.description}</T>
                         <T className="text-[13px] text-muted" numberOfLines={1}>
-                          {payment ? `Settled up · ${payMethod(e)}` : `${data.trip ? `${catName(e.category)} · ` : ""}${label(e.paid_by)} paid${ways > 1 ? ` · split ${ways} ways` : ""}`}
+                          {e.waiting ? (e.error ? "Couldn't be added" : "Waiting to send") : payment ? `Settled up · ${payMethod(e)}` : `${data.trip ? `${catName(e.category)} · ` : ""}${label(e.paid_by)} paid${ways > 1 ? ` · split ${ways} ways` : ""}`}
                         </T>
                       </View>
                       <View className="items-end gap-0.5">
@@ -331,6 +360,7 @@ export default function TabScreen() {
       <ShareSheet c={c} open={sheet === "share"} onClose={() => setSheet(null)} onImage={() => setTimeout(() => setSheet("summary"), 350)} top={<CodeCard c={c} />} />
       <SettleSheet c={c} open={sheet === "settle"} onClose={closeSheet} onPay={(p) => { setSheet(null); setTimeout(() => setPaying(p), 350); }} />
       <SummarySheet data={data} slug={slug} me={identity.me} open={sheet === "summary"} onClose={() => setSheet(null)} />
+      <SummarySheet recap data={data} slug={slug} me={identity.me} open={sheet === "recap"} onClose={closeSheet} />
       <Toast msg={toast} onDone={() => setToast(null)} />
     </SafeAreaView>
   );

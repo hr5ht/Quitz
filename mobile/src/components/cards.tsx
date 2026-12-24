@@ -2,11 +2,11 @@
 // a trip's personal budget bar, and the join code in Share.
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useId, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Linking, Share, StyleSheet, View } from "react-native";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { liveExpenses, type Ctx } from "@/components/sheets";
 import { Avatar, Btn, Dashes, Err, Field, Icon, Receipt, ReceiptLabel, ReceiptRow, Sheet, T, Tap, Toggle, useCountUp } from "@/components/ui";
-import { plural, rupees, toPaise, type Payment } from "@/lib/api";
+import { plural, rupees, tabUrl, toPaise, type Payment } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
 
 const money = (p: number) => rupees(p).replace(/\.00$/, "");
@@ -66,7 +66,14 @@ export function Bill({ c, onSettleUp }: { c: Ctx; onSettleUp: () => void }) {
   );
 }
 
-// Settle up: your total, then a tile per person, with Pay on the ones you owe
+// WhatsApp with the message written; you pick the chat there, since quitz never asks for phone numbers. No WhatsApp: any app.
+function remind(c: Ctx, p: Payment) {
+  const what = c.data.name.startsWith("Quick Tab") ? "on our quitz tab" : `for ${c.data.name}`;
+  const text = `Hi ${c.nameOf(p.from)}, you owe ${c.nameOf(p.to)} ${money(p.amount_paise)} ${what}. Settle up here: ${tabUrl(c.slug)}`;
+  Linking.openURL(`whatsapp://send?text=${encodeURIComponent(text)}`).catch(() => Share.share({ message: text }).catch(() => {}));
+}
+
+// Settle up: your total, then a tile per person, with Pay on the ones you owe and Remind on the ones who owe you
 export function SettleSheet({ c, open, onClose, onPay }: { c: Ctx; open: boolean; onClose: () => void; onPay: (p: Payment) => void }) {
   const { colors } = useTheme();
   const me = c.member(c.identity.me!)!;
@@ -94,11 +101,12 @@ export function SettleSheet({ c, open, onClose, onPay }: { c: Ctx; open: boolean
               <View className="min-w-0 flex-1">
                 <T className="text-[15px] font-semibold" numberOfLines={1}>{other?.name}</T>
                 <T className="text-[12px] text-muted" numberOfLines={1}>
-                  {paying ? other?.upi_id ?? "No UPI ID yet, cash only" : me.upi_id ? "Pays you" : "Pays you · add your UPI ID"}
+                  {paying ? other?.upi_id ?? "No UPI ID yet, cash only" : "Pays you"}
                 </T>
               </View>
               <T mono className="text-[15px]">{rupees(p.amount_paise)}</T>
-              {paying && <Btn variant="ink" small title="Pay" className="h-9 px-4" onPress={() => onPay(p)} />}
+              {paying ? <Btn variant="ink" small title="Pay" className="h-9 px-4" onPress={() => onPay(p)} />
+                : <Btn small title="Remind" className="h-9 px-3" onPress={() => remind(c, p)} />}
             </View>
           );
         })}

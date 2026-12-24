@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS expenses (
     -- payment = a settle-up: paid_by hands money to the one member in shares
     kind TEXT NOT NULL DEFAULT 'expense' CHECK (kind IN ('expense', 'payment')),
     category TEXT,  -- trips: stay, travel, food, activities, shopping or other. NULL counts as other
+    client_id TEXT,  -- the phone's own id for it, so sending it twice saves it once
     version INTEGER NOT NULL DEFAULT 1,
     deleted INTEGER NOT NULL DEFAULT 0,
     created_at BIGINT NOT NULL,
@@ -52,6 +53,7 @@ CREATE TABLE IF NOT EXISTS shares (
     expense_id INTEGER NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
     member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
     share_paise BIGINT NOT NULL CHECK (share_paise >= 0),
+    weight INTEGER,  -- split by shares: how many this member has, so it opens for editing the same way. NULL otherwise
     PRIMARY KEY (expense_id, member_id)
 );
 CREATE TABLE IF NOT EXISTS activity (
@@ -90,9 +92,10 @@ CREATE TABLE IF NOT EXISTS stats (
 """
 # Columns added after launch, for databases created before them.
 NEW_COLUMNS = {"splits": [("capacity", "INTEGER"), ("owner_user_id", "TEXT"), ("starts_on", "TEXT"), ("ends_on", "TEXT"), ("code", "TEXT"), ("code_off", "INTEGER")],
-           "expenses": [("category", "TEXT")], "members": [("pw_hash", "TEXT"), ("user_id", "TEXT"), ("invite_email", "TEXT"), ("budget_paise", "INTEGER")]}
+           "expenses": [("category", "TEXT"), ("client_id", "TEXT")], "shares": [("weight", "INTEGER")], "members": [("pw_hash", "TEXT"), ("user_id", "TEXT"), ("invite_email", "TEXT"), ("budget_paise", "INTEGER")]}
 # After NEW_COLUMNS, since they can index a column an older database only just got.
-INDEXES = ["CREATE INDEX IF NOT EXISTS members_user ON members (user_id)", "CREATE UNIQUE INDEX IF NOT EXISTS splits_code ON splits (code)"]
+INDEXES = ["CREATE INDEX IF NOT EXISTS members_user ON members (user_id)", "CREATE UNIQUE INDEX IF NOT EXISTS splits_code ON splits (code)",
+           "CREATE UNIQUE INDEX IF NOT EXISTS expenses_client ON expenses (split_id, client_id)"]
 
 
 class PgConnection:

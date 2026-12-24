@@ -10,10 +10,12 @@ import { captureRef } from "react-native-view-shot";
 import { PeopleSheet, myFriends, type Friend, type Pick } from "@/components/people";
 import { Avatar, Tap, Btn, Dashes, Err, Field, Icon, Label, Logo, MenuRow, Receipt, Rows, Sheet, T, useConfirm, type ToastMsg } from "@/components/ui";
 import {
-  BASE, CATS, catName, forgetTab, plainAmount, rupees, tabUrl, toPaise, UPI_HINT, type Category,
+  BASE, calDay, CATS, catName, forgetTab, plainAmount, plural, rupees, tabUrl, toPaise, tripDates, UPI_HINT, type ApiError, type Category,
   type Expense, type Identity, type Member, type Payment, type Tab,
 } from "@/lib/api";
 import { authed } from "@/lib/auth";
+import { dropWaiting, keepWaiting, markWaiting, newId } from "@/lib/offline";
+import { splitShares } from "@/lib/waiting";
 import { MONO, useTheme } from "@/lib/theme";
 
 // What every sheet needs from the tab screen.
@@ -43,14 +45,18 @@ export type Editing = { id: number; version: number; paidBy: number; description
 
 export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boolean; editing: Editing; onClose: () => void }) {
   const { data, identity } = c;
+  const { colors } = useTheme();
   // Mounted fresh each time it opens (keyed by the screen): everyone ticked for a new expense, the saved split for an edit.
   const e = editing?.expense;
   const amounts = e ? Object.values(e.shares) : [];
   const [amount, setAmount] = useState(e ? plainAmount(e.amount_paise) : "");
   const [desc, setDesc] = useState(e?.description ?? "");
-  const [split, setSplit] = useState<"equal" | "exact">(e && Math.max(...amounts) - Math.min(...amounts) > 1 ? "exact" : "equal");
+  const byShares = Object.keys(e?.weights ?? {}).length > 0;
+  const [split, setSplit] = useState<"equal" | "shares" | "exact">(byShares ? "shares" : e && Math.max(...amounts) - Math.min(...amounts) > 1 ? "exact" : "equal");
   const [picked, setPicked] = useState<number[]>(e ? Object.keys(e.shares).map(Number) : data.members.map((m) => m.id));
   const [exact, setExact] = useState<Record<number, string>>(e ? Object.fromEntries(Object.entries(e.shares).map(([id, s]) => [id, plainAmount(s)])) : {});
+  const [weights, setWeights] = useState<Record<number, number>>( // shares each: everyone 1 to start, or as saved
+    Object.fromEntries(data.members.map((m) => [m.id, byShares ? e!.weights![m.id] ?? 0 : !e || m.id in e.shares ? 1 : 0])));
   const [cat, setCat] = useState<Category>(e?.category ?? "other"); // trips only
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -70,6 +76,9 @@ export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boole
     if (split === "equal") {
       body.participants = picked;
       if (!picked.length) return setError("Pick at least one person.");
+    } else if (split === "shares") {
+      body.weights = weights;
+      if (!Object.values(weights).some(Boolean)) return setError("Give at least one person a share.");
     } else {
       body.shares = {};
       for (const [id, v] of Object.entries(exact)) {
@@ -84,10 +93,17 @@ export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boole
     setBusy(true);
     try {
       if (editing) await c.call("PUT", `/expenses/${editing.id}`, { ...body, version: editing.version });
-      else await c.call("POST", "/expenses", body);
+      else {
+        // Kept on this phone when there's no signal. Its id makes a second send harmless.
+        const item = { ...body, client_id: newId(), added_at: Math.floor(Date.now() / 1000) };
+        await c.call("POST", "/expenses", item).catch((err) => {
+          if ((err as ApiError).status || data.group) throw err;
+          return keepWaiting(c.slug, item);
+        });
+      }
       onClose();
-      await c.load();
-      c.toast({ text: editing ? "Changes saved" : `Added ${body.description}` });
+      const now = await c.load();
+      c.toast({ text: editing ? "Changes saved" : now?.offline ? `Kept ${body.description}. It's sent once you have signal` : `Added ${body.description}` });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -96,6 +112,7 @@ export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boole
   };
 
   const paise = toPaise(amount);
+  const gets = splitShares(paise || 0, data.members.map((m) => m.id), weights);
   return (
     <Sheet open={open} onClose={onClose} kicker={editing ? "Edit" : "New expense"} title={editing ? "Edit expense" : "Add expense"}
       footer={<Btn variant="accent" className="flex-1" busy={busy} onPress={save}
@@ -131,10 +148,10 @@ export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boole
       <View className="gap-2">
         <Label>Split</Label>
         <View className="flex-row gap-1 rounded-xl border border-line-2 bg-surface-2 p-1">
-          {(["equal", "exact"] as const).map((s) => (
+          {(["equal", "shares", "exact"] as const).map((s) => (
             <Tap key={s} accessibilityRole="radio" accessibilityState={{ checked: split === s }} onPress={() => setSplit(s)}
               className={`h-10 flex-1 items-center justify-center rounded-lg ${split === s ? "bg-ink" : ""}`}>
-              <T className={`text-sm font-medium ${split === s ? "text-ink-text" : ""}`}>{s === "equal" ? "Equally" : "Exact amounts"}</T>
+              <T className={`text-sm font-medium ${split === s ? "text-ink-text" : ""}`}>{s === "equal" ? "Equally" : s === "shares" ? "Shares" : "Exact"}</T>
             </Tap>
           ))}
         </View>
@@ -151,6 +168,27 @@ export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boole
               );
             })}
           </View>
+        ) : split === "shares" ? (
+          <>
+            <T className="text-[13px] leading-5 text-muted">2 for a couple, or one for each night someone stayed. 0 leaves them out.</T>
+            <Rows>
+              {data.members.map((m) => {
+                const key = (by: number, icon: ReactNode, what: string) => (
+                  <Tap accessibilityRole="button" accessibilityLabel={`${what} for ${m.name}`} className="h-11 w-11 items-center justify-center rounded-xl border border-line-2 bg-surface-2"
+                    onPress={() => setWeights((w) => ({ ...w, [m.id]: Math.min(100, Math.max(0, w[m.id] + by)) }))}>{icon}</Tap>
+                );
+                return (
+                  <View key={m.id} className="flex-row items-center gap-2 bg-surface py-2 pl-4 pr-2">
+                    <T className="min-w-0 flex-1 text-[15px]" numberOfLines={1}>{m.name}</T>
+                    <T mono className="text-[13px] text-muted">{gets[m.id] ? rupees(gets[m.id]) : ""}</T>
+                    {key(-1, <Icon.Minus color={colors.text} size={16} />, "One share less")}
+                    <T className="w-7 text-center text-[18px] font-semibold">{weights[m.id]}</T>
+                    {key(1, <Icon.Plus color={colors.text} size={16} />, "One share more")}
+                  </View>
+                );
+              })}
+            </Rows>
+          </>
         ) : (
           <Rows>
             {data.members.map((m) => (
@@ -177,6 +215,8 @@ export function ExpenseDetail({ c, e: next, onClose, onEdit }: { c: Ctx; e: Expe
   const e = next ?? last;
   if (!e) return null;
   const payment = e.kind === "payment";
+  // Still only on this phone: it can be taken off the list, or sent again if the server refused it.
+  const unsent = (fn: () => Promise<unknown>) => () => { onClose(); fn().then(c.load); };
   const del = async () => {
     onClose();
     await c.act(() => c.call("DELETE", `/expenses/${e.id}`));
@@ -184,10 +224,18 @@ export function ExpenseDetail({ c, e: next, onClose, onEdit }: { c: Ctx; e: Expe
   };
   return (
     <Sheet open={!!next} onClose={onClose} kicker={payment ? "Payment" : "Expense"} title={payment ? "Settle-up" : e.description}
-      footer={c.data.ended ? undefined : <>
+      footer={e.waiting ? <>
+        <Btn variant="danger" className="flex-1" title="Remove" onPress={unsent(() => dropWaiting(c.slug, e.client_id!))} />
+        <Btn variant="ink" className="flex-1" title="Try again" onPress={unsent(() => markWaiting(c.slug, e.client_id!))} />
+      </> : c.data.ended ? undefined : <>
         <Btn variant="danger" className="flex-1" title="Delete" onPress={del} />
         {!payment && <Btn variant="ink" className="flex-1" title="Edit" onPress={() => { onClose(); onEdit(e); }} />}
       </>}>
+      {e.waiting && (
+        <T className={`text-sm leading-5 ${e.error ? "text-owe" : "text-muted"}`}>
+          {e.error ? `Couldn't be added: ${e.error}` : "Waiting to send. It's only on this phone until you have signal."}
+        </T>
+      )}
       <T className="text-[48px] font-bold leading-[52px]">{rupees(e.amount_paise)}</T>
       {payment ? (
         <T className="text-sm text-muted">{c.label(e.paid_by)} paid {c.label(payee(e))} · {payMethod(e)} · {when(e.created_at)}</T>
@@ -198,7 +246,7 @@ export function ExpenseDetail({ c, e: next, onClose, onEdit }: { c: Ctx; e: Expe
           <Rows>
             {Object.entries(e.shares).map(([id, s]) => (
               <View key={id} className="flex-row justify-between bg-surface px-4 py-3">
-                <T>{c.label(Number(id))}</T>
+                <T>{c.label(Number(id))}{e.weights?.[id] ? <T className="text-muted"> · {plural(e.weights[id], "share")}</T> : null}</T>
                 <T mono>{rupees(s)}</T>
               </View>
             ))}
@@ -569,10 +617,28 @@ export async function shareCsv(data: Tab) {
   await Sharing.shareAsync(file.uri, { mimeType: "text/csv", dialogTitle: "quitz expenses", UTI: "public.comma-separated-values-text" });
 }
 
+// Where a trip's money went: by category (biggest first), by day (oldest first) and the biggest expense, as on the website.
+// Expenses carry the time they were added, not a date of their own, so that is the day they count under.
+function recapOf(data: Tab) {
+  const all = liveExpenses(data).reverse(), sum = (list: Expense[]) => list.reduce((t, e) => t + e.amount_paise, 0);
+  const cats = CATS.map(([k, name]) => [name, sum(all.filter((e) => (e.category || "other") === k))] as const).filter(([, p]) => p).sort((a, b) => b[1] - a[1]);
+  const first = calDay(data.trip!.starts_on), after = calDay(data.trip!.ends_on);
+  after.setDate(after.getDate() + 1);
+  const days = new Map<string, Expense[]>();
+  for (const e of all) {
+    const d = new Date(e.created_at * 1000);
+    const day = d < first ? "Before the trip" : d >= after ? "After the trip" : d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+    days.set(day, [...(days.get(day) ?? []), e]);
+  }
+  return { cats, days: [...days].map(([day, list]) => ({ day, paise: sum(list), list })), count: all.length,
+    biggest: all.reduce((a, e) => (e.amount_paise > a.amount_paise ? e : a)) };
+}
+
 // The website's summary receipt, drawn as a view and shared as a PNG. Always light, like the website's image.
 // The website's saved receipt image (split.js, download-png), rebuilt from the app's receipt pieces and captured to a PNG:
 // quitz and its line, No./Created/People, Spent, Settle up, Transfers, a stamp, a barcode from the tab's code, thank you.
-export function SummarySheet({ data, slug, me, open, onClose }: { data: Tab; slug: string; me?: number; open: boolean; onClose: () => void }) {
+// recap: a trip's money by category and day in the middle, instead of who pays whom.
+export function SummarySheet({ data, slug, me, open, onClose, recap }: { data: Tab; slug: string; me?: number; open: boolean; onClose: () => void; recap?: boolean }) {
   const ref = useRef<ComponentRef<typeof View>>(null);
   const { colors: c } = useTheme();
   const [busy, setBusy] = useState(false);
@@ -587,6 +653,7 @@ export function SummarySheet({ data, slug, me, open, onClose }: { data: Tab; slu
     ? new Date(data.created_at * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })
     : "—"; // an older server
   const left = data.settlement;
+  const r = recap && data.trip && total ? recapOf(data) : null;
   // The same bars every time for the same tab, from the site's seeded generator: decoration only.
   const bars: number[][] = [];
   let seed = [...slug].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
@@ -597,7 +664,7 @@ export function SummarySheet({ data, slug, me, open, onClose }: { data: Tab; slu
     setBusy(true);
     try {
       const uri = await captureRef(ref, { format: "png", quality: 1 });
-      await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: "quitz summary" });
+      await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: recap ? "Trip recap" : "quitz summary" });
     } catch (err) {
       setError(`Couldn't make the image: ${(err as Error)?.message || err}`);
     } finally {
@@ -615,7 +682,7 @@ export function SummarySheet({ data, slug, me, open, onClose }: { data: Tab; slu
   const stamp = left.length ? "SETTLE UP" : "ALL SQUARE", sc = left.length ? c["neg-p"] : c["pos-p"];
 
   return (
-    <Sheet open={open} onClose={onClose} kicker="PNG" title="Summary image" footer={<Btn variant="accent" className="flex-1" busy={busy} title="Share image" onPress={share} />}>
+    <Sheet open={open} onClose={onClose} kicker={recap ? data.name : "PNG"} title={recap ? "Trip recap" : "Summary image"} footer={<Btn variant="accent" className="flex-1" busy={busy} title="Share image" onPress={share} />}>
       {/* the table the paper lies on, captured with it */}
       <View onLayout={(e) => setFit((f) => ({ ...f, w: e.nativeEvent.layout.width }))} style={{ height: fit.w ? fit.h * (fit.w / 576) : undefined, overflow: "hidden" }}>
       <View style={{ width: 576, transformOrigin: "top left", transform: [{ scale: fit.w ? fit.w / 576 : 1 }] }}>
@@ -623,18 +690,35 @@ export function SummarySheet({ data, slug, me, open, onClose }: { data: Tab; slu
         <Receipt pad="px-8 pb-3 pt-6">
           <View className="items-center gap-2">
             <Logo size={26} />
-            <T mono className="text-xs text-paper-2">Split it. Settle it. Call it quits.</T>
+            <T mono className="text-xs text-paper-2">{recap ? "Trip recap" : "Split it. Settle it. Call it quits."}</T>
           </View>
           {rule}
           {row("No.", `#${slug}`, c["paper-2"], c["paper-ink"])}
+          {data.trip && row("Trip", `${data.name} · ${tripDates(data.trip.starts_on, data.trip.ends_on)}`, c["paper-2"], c["paper-ink"])}
           {row("Created", created, c["paper-2"], c["paper-ink"])}
           {row("People", String(data.members.length), c["paper-2"], c["paper-ink"])}
           {rule}
           {row("Spent", money(total), c["paper-ink"], c["paper-ink"], 17)}
           {rule}
-          {label(left.length ? "SETTLE UP" : "NOBODY OWES ANYTHING")}
-          {left.map((p, i) => <View key={i}>{row(`${nameOf(p.from)} pays ${nameOf(p.to)}`, money(p.amount_paise), undefined, undefined, 14, p.from === me || p.to === me)}</View>)}
-          {payments.length > 0 && <>
+          {r && <>
+            {label("WHERE IT WENT")}
+            {r.cats.map(([name, p]) => <View key={name}>{row(name, `${money(p)} · ${Math.round((100 * p) / total)}%`)}</View>)}
+            {rule}
+            {label("DAY BY DAY")}
+            {r.days.map(({ day, paise, list }) => (
+              <View key={day} className="pb-1.5">
+                {row(day, money(paise))}
+                {/* more than 60 and it's a CSV */}
+                {r.count <= 60 && list.map((e) => <View key={e.id} className="pl-4">{row(`${e.description} · ${nameOf(e.paid_by)}`, money(e.amount_paise), c["paper-2"])}</View>)}
+              </View>
+            ))}
+            {rule}
+            {label("BIGGEST EXPENSE")}
+            {row(`${r.biggest.description} · ${nameOf(r.biggest.paid_by)} paid`, money(r.biggest.amount_paise))}
+          </>}
+          {!recap && label(left.length ? "SETTLE UP" : "NOBODY OWES ANYTHING")}
+          {!recap && left.map((p, i) => <View key={i}>{row(`${nameOf(p.from)} pays ${nameOf(p.to)}`, money(p.amount_paise), undefined, undefined, 14, p.from === me || p.to === me)}</View>)}
+          {!recap && payments.length > 0 && <>
             {rule}
             {label("TRANSFERS")}
             {payments.map((p) => <View key={p.id}>{row(`${nameOf(p.paid_by)} paid ${nameOf(payee(p))}`, `${money(p.amount_paise)} · ${payMethod(p)}`, c["paper-ink"], c["paper-2"])}</View>)}

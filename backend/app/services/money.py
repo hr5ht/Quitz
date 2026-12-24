@@ -7,6 +7,15 @@ def split_equal(amount, member_ids):
     return {m: base + (1 if i < extra else 0) for i, m in enumerate(member_ids)}
 
 
+def split_shares(amount, weights):
+    """Split amount by {member: whole shares}, e.g. nights stayed; leftover paise go to the first members in id order,
+    so one share each is exactly split_equal()."""
+    total = sum(weights.values())
+    shares = {m: amount * weights[m] // total for m in sorted(weights)}
+    extra = amount - sum(shares.values())  # always fewer paise than members
+    return {m: s + (i < extra) for i, (m, s) in enumerate(shares.items())}
+
+
 def balances(members, expenses):
     """members: [id]; expenses: [(paid_by, amount, {member_id: share})]. + is owed money."""
     bal = {m: 0 for m in members}

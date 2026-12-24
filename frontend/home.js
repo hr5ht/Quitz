@@ -39,7 +39,10 @@ function show(rows, empty, box = "list", count = "n-list") {
 async function localTabs() {
   const tabs = (await Promise.all(savedSlugs().map((slug) =>
     api("GET", `/api/splits/${encodeURIComponent(slug)}`).then((t) => ({ slug, t })).catch((err) => {
-      if (err.status === 404) try { localStorage.removeItem(`quitz:${slug}`); } catch {} // gone for good: forget it too
+      // gone for good: forget it too, unless expenses added offline never made it (its page still shows those)
+      if (err.status === 404) try {
+        if (!localStorage.getItem(`offline:queue:${slug}`)) for (const k of [`quitz:${slug}`, `offline:tab:${slug}`]) localStorage.removeItem(k);
+      } catch {}
       return null;
     })))).filter(Boolean);
   return tabs.map(({ slug, t }) => {

@@ -18,7 +18,7 @@ from ...services import money, turnstile
 from ...services import email as mail
 from ...services.splits import (compute_shares, new_code, count, create_split, get_expense, sweep_demos, group_member, load_split, log, member_auth,
                                 member_ids, require_admin, require_member, set_deleted, snapshot, trip_expiry, unique_name, upi_link,
-                                write_shares)
+                                weights_of, write_shares)
 from ...utils import now
 from ..deps import current_user, maybe_user
 
@@ -122,14 +122,17 @@ def read(slug: str, user=Depends(maybe_user), con=Depends(db.get_db)):
                 "account": r["user_id"] is not None, "invited": r["invite_email"] is not None} for r in rows]  # groups
     protected = any(m["has_password"] for m in members if m["id"] == s["admin_member_id"])
     # Every share in the split in one query, not one query per expense.
-    shares = defaultdict(dict)
-    for r in con.execute("SELECT sh.expense_id, sh.member_id, sh.share_paise FROM shares sh "
+    shares, weights = defaultdict(dict), defaultdict(dict)
+    for r in con.execute("SELECT sh.expense_id, sh.member_id, sh.share_paise, sh.weight FROM shares sh "
                          "JOIN expenses e ON e.id = sh.expense_id WHERE e.split_id = ?", (s["id"],)):
         shares[r["expense_id"]][r["member_id"]] = r["share_paise"]
+        if r["weight"]:
+            weights[r["expense_id"]][r["member_id"]] = r["weight"]
     expenses = []
     for e in con.execute("SELECT * FROM expenses WHERE split_id = ? ORDER BY created_at DESC, id DESC", (s["id"],)):
-        expenses.append({**{k: e[k] for k in ("id", "paid_by", "amount_paise", "description", "kind", "category", "version", "created_at")},
-                         "deleted": bool(e["deleted"]), "shares": shares[e["id"]]})
+        expenses.append({**{k: e[k] for k in ("id", "paid_by", "amount_paise", "description", "kind", "category", "version", "created_at", "client_id")},
+                         "deleted": bool(e["deleted"]), "shares": shares[e["id"]],
+                         "weights": weights[e["id"]]})  # empty unless split by shares
     live = [(e["paid_by"], e["amount_paise"], e["shares"]) for e in expenses if not e["deleted"]]
     bal = money.balances([m["id"] for m in members], live)
     activity = [{**dict(r), "details": json.loads(r["details"])} for r in con.execute(
@@ -223,12 +226,18 @@ def add_expense(slug: str, body: ExpenseIn, x_member_token: Optional[str] = Head
         raise HTTPException(400, "A payment goes from one member to one other member")
     if s["owner_user_id"] and body.kind == "payment" and group_member(con, s, user) not in (body.paid_by, *shares):
         raise HTTPException(403, "Only the person paying or being paid can record a payment")
-    eid = con.execute(
-        "INSERT INTO expenses (split_id, paid_by, amount_paise, description, kind, category, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-        (s["id"], body.paid_by, body.amount_paise, body.description, body.kind, category_of(s, body.kind, body.category), now(), now()),
-    ).fetchone()["id"]
-    write_shares(con, eid, shares)
+    t = now()
+    added = min(t, max(s["created_at"], body.added_at or t))  # a phone's clock can be wrong: never before the tab or in the future
+    new = con.execute(
+        "INSERT INTO expenses (split_id, paid_by, amount_paise, description, kind, category, created_at, updated_at, client_id) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (split_id, client_id) DO NOTHING RETURNING id",
+        (s["id"], body.paid_by, body.amount_paise, body.description, body.kind, category_of(s, body.kind, body.category), added, t,
+         body.client_id),
+    ).fetchone()
+    if not new:  # sent before, but the phone never got the reply
+        return {"id": con.execute("SELECT id FROM expenses WHERE split_id = ? AND client_id = ?", (s["id"], body.client_id)).fetchone()["id"]}
+    eid = new["id"]
+    write_shares(con, eid, shares, weights_of(body))
     log(con, s["id"], "added", eid, {"description": body.description, "amount_paise": body.amount_paise}, user)
     con.commit()
     return {"id": eid}
@@ -250,7 +259,7 @@ def edit_expense(slug: str, expense_id: int, body: ExpenseIn, x_member_token: Op
     )
     if cur.rowcount == 0:
         raise HTTPException(409, "This expense changed since you opened it. Reload and try again.")
-    write_shares(con, expense_id, shares)
+    write_shares(con, expense_id, shares, weights_of(body))
     log(con, s["id"], "edited", expense_id,
         {"description": body.description, "amount_paise": body.amount_paise, "prev": prev}, user)
     con.commit()
@@ -294,7 +303,7 @@ def undo(slug: str, activity_id: int, x_member_token: Optional[str] = Header(Non
             "UPDATE expenses SET paid_by = ?, amount_paise = ?, description = ?, category = ?, version = version + 1, updated_at = ? WHERE id = ?",
             (prev["paid_by"], prev["amount_paise"], prev["description"], prev.get("category"), now(), e["id"]),
         )
-        write_shares(con, e["id"], shares)
+        write_shares(con, e["id"], shares, {int(m): w for m, w in prev.get("weights", {}).items()})
         log(con, s["id"], "edited", e["id"],
             {"description": prev["description"], "amount_paise": prev["amount_paise"], "prev": current}, user)
     con.commit()

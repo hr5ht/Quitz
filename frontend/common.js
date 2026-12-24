@@ -45,7 +45,8 @@ async function api(method, url, body, headers) {
     method,
     headers: { "Content-Type": "application/json", ...(headers || {}) },
     body: body ? JSON.stringify(body) : undefined,
-  });
+    signal: AbortSignal.timeout?.(15000), // one bar of signal can hang for minutes
+  }).catch(() => { throw new Error("No connection. Check your internet and try again."); }); // no status: never reached the server
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     let msg = data.detail || data.message; // message: from Neon Auth, through /auth

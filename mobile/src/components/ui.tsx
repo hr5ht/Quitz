@@ -24,7 +24,7 @@ export function Anim({ className, children, ...props }: Omit<ComponentProps<type
 
 // Text in the theme's text colour, unless the className gives it another one. The weight picks the font, as on the
 // site: font-bold is a title or a big amount, so Sora; the rest is Schibsted Grotesk at its own weight.
-const COLOR = /(^|\s)text-(text|muted|dim|accent|accent-text|ink-text|owe|owed|paper-ink|paper-2|pos-p|neg-p)(\s|$)/;
+const COLOR = /(^|\s)text-(text|bg|muted|dim|accent|accent-text|ink-text|owe|owed|paper-ink|paper-2|pos-p|neg-p)(\s|$)/;
 export const fontOf = (className: string, mono?: boolean) =>
   mono ? MONO : /(^|\s)font-bold/.test(className) ? FONTS.serif : /(^|\s)font-semibold/.test(className) ? FONTS.semibold
     : /(^|\s)font-medium/.test(className) ? FONTS.medium : FONTS.sans;
@@ -530,6 +530,7 @@ export const Icon = {
   History: svg((p) => <><Path d="M3 12a9 9 0 1 0 3-6.7L3 8" {...p} /><Path d="M3 3v5h5M12 7v5l3 2" {...p} /></>),
   X: svg((p) => <Path d="M6 6l12 12M18 6L6 18" {...p} />),
   Plus: svg((p) => <Path d="M12 4v16M4 12h16" {...p} />),
+  Minus: svg((p) => <Path d="M4 12h16" {...p} />),
   Arrow: svg((p) => <Path d="M4 12h15M13 6l6 6-6 6" {...p} />),
   Check: svg((p) => <Path d="M5 12.5l4.5 4.5L19 7.5" {...p} />),
   Chart: svg((p) => <Path d="M3 3v18h18M8 17v-4M13 17V9M18 17V5" {...p} />),

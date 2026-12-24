@@ -21,6 +21,11 @@ def split_page(slug: str):
     return FileResponse(STATIC / "split.html")
 
 
+@router.get("/sw.js")  # from the root, so it may look after /g/ pages
+def service_worker():
+    return FileResponse(STATIC / "sw.js")
+
+
 @router.get("/login")
 def login_page():
     return FileResponse(STATIC / "login.html")

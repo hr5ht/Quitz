@@ -6,8 +6,9 @@ import { ScrollView, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurTargetView } from "expo-blur";
 import { FADE, GlassBar, usePrintRefresh, Anim, Tap, Icon, Logo, T, Tag, useConfirm } from "@/components/ui";
-import { api, ApiError, forgetTab, rupees, savedTabs, tabTitle, lifeOf, leftText, type Identity, type Tab } from "@/lib/api";
+import { forgetTab, rupees, savedTabs, tabTitle, lifeOf, leftText, type ApiError, type Identity, type Tab } from "@/lib/api";
 import { isSignedIn, myList, type Listed } from "@/lib/auth";
+import { openTab } from "@/lib/offline";
 import { useTheme } from "@/lib/theme";
 
 type Row = { slug: string; identity: Identity; data?: Tab; error?: string };
@@ -27,13 +28,10 @@ export default function Home() {
     const saved = await savedTabs();
     const loaded = await Promise.all(saved.map(async ({ slug, addedAt, ...identity }): Promise<Row | null> => {
       try {
-        return { slug, identity, data: await api<Tab>("GET", `/api/splits/${slug}`) };
+        return { slug, identity, data: await openTab(slug) };
       } catch (err) {
-        // Gone for good (a day after it closed, or the admin deleted it): drop it from the phone too.
-        if (err instanceof ApiError && err.status === 404) {
-          await forgetTab(slug);
-          return null;
-        }
+        // Gone for good (a day after it closed, or the admin deleted it): openTab dropped it from the phone too.
+        if ((err as ApiError).status === 404) return null;
         return { slug, identity, error: (err as Error).message };
       }
     }));
@@ -47,7 +45,8 @@ export default function Home() {
 
   const [confirmEl, ask] = useConfirm();
   const remove = async (slug: string) => {
-    if (!(await ask("Remove from this phone?", "The tab stays open for everyone else. You can open it again from the link.", "Remove"))) return;
+    const waiting = rows?.find((r) => r.slug === slug)?.data?.expenses.some((e) => e.waiting);
+    if (!(await ask("Remove from this phone?", waiting ? "It has expenses that were never sent, and they'd be lost. The tab itself stays open for everyone else." : "The tab stays open for everyone else. You can open it again from the link.", "Remove"))) return;
     await forgetTab(slug);
     load();
   };
@@ -157,7 +156,7 @@ function TabCard({ row, first, onPress, onLongPress }: { row: Row; first: boolea
       <View className="flex-1 gap-1.5">
         <T className="text-[20px] font-bold leading-6" numberOfLines={1}>{tabTitle(t)}</T>
         <View className="flex-row items-center gap-2">
-          {t.ended ? <Tag>closed</Tag> : <Tag live>{leftText(hours, true)}</Tag>}
+          {t.expenses.some((e) => e.waiting) ? <Tag>not sent</Tag> : t.ended ? <Tag>closed</Tag> : <Tag live>{leftText(hours, true)}</Tag>}
           <T className="flex-1 text-[13px] text-muted" numberOfLines={1}>
             {me ? `${me.name}${me.id === t.admin_id ? " · admin" : ""}` : "Pick your name"}
           </T>

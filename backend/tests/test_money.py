@@ -46,5 +46,9 @@ def test_1000_random_splits():
         assert sum(shares.values()) == amount and all(isinstance(s, int) for s in shares.values())
         assert shares == {m: base + (i < r) for i, m in enumerate(sorted(ids))}
         splits += 1
+        w = {m: rng.randint(1, 100) for m in ids}
+        by = money.split_shares(amount, w)
+        assert sum(by.values()) == amount and all(0 <= by[m] - amount * w[m] // sum(w.values()) <= 1 for m in ids)
+        assert money.split_shares(amount, dict.fromkeys(ids, 1)) == shares  # one share each is an equal split
     assert splits == 1_000
     print(f"\n{splits:,} random splits exact to the paisa, remainder on the lowest ids")

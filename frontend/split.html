@@ -15,6 +15,7 @@
   <script src="/static/common.js" defer></script>
   <script src="/static/auth.js" defer></script>
   <script src="/static/people.js" defer></script>
+  <script src="/static/offline.js" defer></script>
   <script src="/static/split.js" defer></script>
 </head>
 <body>
@@ -29,8 +30,8 @@
 </header>
 
 <main class="page" id="gone" hidden>
-  <div class="head"><span class="tag">not found</span><h1>This tab is gone</h1>
-    <p class="muted">Tabs are deleted a day after they close, or the link is wrong. Ask whoever shared it for a fresh one.</p>
+  <div class="head"><span class="tag" id="gone-tag">not found</span><h1 id="gone-title">This tab is gone</h1>
+    <p class="muted" id="gone-text">Tabs are deleted a day after they close, or the link is wrong. Ask whoever shared it for a fresh one.</p>
     <p class="muted" id="gone-group" hidden>If it's a group, sign in with the account it was shared with.</p></div>
   <div class="stack"><a class="btn ink" href="/new">Open a tab</a><a class="btn" href="/login" id="gone-signin">Sign in</a><a class="btn ghost" href="/">Go home</a></div>
 </main>
@@ -41,6 +42,7 @@
     <p class="meta" id="meta" hidden><span class="dot" id="state-dot"></span><span id="expiry"></span></p>
     <p class="demo-note" id="demo-note" hidden><b>Demo tab.</b> Sample data: add, edit or delete expenses, settle up, share it. It stays open 48 hours, turns read-only for a day, and is deleted after 72 hours.</p>
   </div>
+  <p class="offline-note" id="offline-note" role="status" hidden></p>
   <p class="error" id="load-error"></p>
 
   <section class="card stack" id="ended-card" hidden>
@@ -76,6 +78,12 @@
       <span class="btn tiny" id="budget-edit">Set</span>
     </button>
 
+    <!-- Trips, from the last day on: where the money went, as a receipt to share -->
+    <button type="button" class="budget-bar" id="recap-card" hidden>
+      <svg class="i"><use href="/static/icons.svg#receipt"/></svg>
+      <span class="grow">Trip recap</span><span class="v mono" id="recap-of"></span>
+      <span class="btn tiny">View</span>
+    </button>
     <div class="upi-line live-only" id="upi-line" title="Your UPI ID" hidden>
       <svg class="i"><use href="/static/icons.svg#wallet"/></svg><span class="k">Your UPI ID</span><span class="grow mono" id="upi-line-id"></span>
       <button type="button" class="btn tiny" id="upi-edit">Edit</button>
@@ -158,6 +166,12 @@
   </div>
 </dialog>
 
+<dialog class="sheet" id="recap-sheet" aria-labelledby="recap-title">
+  <div class="grip"></div>
+  <div class="sheet-head"><h2 id="recap-title">Trip recap</h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
+  <div class="sheet-body" id="recap-body"></div>
+  <div class="sheet-foot"><button type="button" class="btn ink" id="recap-save">Save image</button></div>
+</dialog>
 <dialog class="sheet" id="activity-sheet">
   <div class="grip"></div>
   <div class="sheet-head"><h2>Activity</h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
@@ -188,7 +202,7 @@
   <div class="grip"></div>
   <div class="sheet-head"><h2 id="exp-title"></h2><button type="button" class="icon-btn sm" data-close aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button></div>
   <div class="sheet-body" id="exp-detail"></div>
-  <div class="sheet-foot live-only">
+  <div class="sheet-foot live-only" id="exp-foot">
     <button type="button" id="exp-delete" class="btn danger">Delete</button>
     <button type="button" id="exp-edit" class="btn ink">Edit</button>
   </div>
@@ -229,9 +243,14 @@
       <div class="stack" id="cat-field" hidden><span class="label">Category · optional</span><div class="chips cats" id="cat-chips"></div></div>
       <div class="segmented">
         <label><input type="radio" name="split" value="equal" checked><span>Equally</span></label>
-        <label><input type="radio" name="split" value="exact"><span>Exact amounts</span></label>
+        <label><input type="radio" name="split" value="shares"><span>Shares</span></label>
+        <label><input type="radio" name="split" value="exact"><span>Exact</span></label>
       </div>
       <div id="equal-box" class="chips"></div>
+      <div id="shares-box" class="stack" hidden>
+        <p class="muted small-text">2 for a couple, or one for each night someone stayed. 0 leaves them out.</p>
+        <div class="stack" id="shares-rows"></div>
+      </div>
       <div id="exact-box" class="stack" hidden></div>
       <p class="error" id="form-error"></p>
     </div>

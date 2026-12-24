@@ -80,6 +80,10 @@ def member_ids(con, split_id):
     return [r["id"] for r in con.execute("SELECT id FROM members WHERE split_id = ? ORDER BY id", (split_id,))]
 
 
+def weights_of(e):
+    return {m: w for m, w in e.weights.items() if w} if e.split == "shares" else {}
+
+
 def compute_shares(members, e):
     if e.paid_by not in members:
         raise HTTPException(400, "Payer is not a member")
@@ -88,6 +92,11 @@ def compute_shares(members, e):
         if not ids or not set(ids) <= set(members):
             raise HTTPException(400, "Pick at least one valid member to split between")
         return money.split_equal(e.amount_paise, ids)
+    if e.split == "shares":
+        weights = weights_of(e)
+        if not weights or not set(weights) <= set(members):
+            raise HTTPException(400, "Give at least one member a share")
+        return money.split_shares(e.amount_paise, weights)
     shares = {m: s for m, s in e.shares.items() if s}
     if not shares or not set(shares) <= set(members) or any(s < 0 for s in shares.values()):
         raise HTTPException(400, "Invalid shares")
@@ -105,18 +114,19 @@ def log(con, split_id, action, expense_id, details, user=None):
     )
 
 
-def write_shares(con, expense_id, shares):
+def write_shares(con, expense_id, shares, weights):
     con.execute("DELETE FROM shares WHERE expense_id = ?", (expense_id,))
     con.executemany(
-        "INSERT INTO shares (expense_id, member_id, share_paise) VALUES (?, ?, ?)",
-        [(expense_id, m, s) for m, s in shares.items()],
+        "INSERT INTO shares (expense_id, member_id, share_paise, weight) VALUES (?, ?, ?, ?)",
+        [(expense_id, m, s, weights.get(m)) for m, s in shares.items()],
     )
 
 
 def snapshot(con, e):
-    shares = {r["member_id"]: r["share_paise"] for r in con.execute("SELECT * FROM shares WHERE expense_id = ?", (e["id"],))}
+    rows = con.execute("SELECT * FROM shares WHERE expense_id = ?", (e["id"],)).fetchall()
     return {"paid_by": e["paid_by"], "amount_paise": e["amount_paise"], "description": e["description"], "category": e["category"],
-            "shares": shares}
+            "shares": {r["member_id"]: r["share_paise"] for r in rows},
+            "weights": {r["member_id"]: r["weight"] for r in rows if r["weight"]}}
 
 
 def get_expense(con, split_id, expense_id):

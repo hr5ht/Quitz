@@ -10,6 +10,9 @@ export type Expense = {
   id: number; paid_by: number; amount_paise: number; description: string; kind: "expense" | "payment";
   version: number; created_at: number; deleted: boolean; shares: Record<string, number>;
   category?: Category | null; // trips only
+  weights?: Record<string, number>; // split by shares: how many each person has. Empty otherwise
+  client_id?: string | null; // the phone's own id for it, so a second send is harmless
+  waiting?: boolean; error?: string; // added without signal and still on this phone; error: the server refused it, and why
 };
 export type Activity = { id: number; action: string; expense_id: number | null; details: any; created_at: number };
 export type Payment = { from: number; to: number; amount_paise: number };
@@ -21,6 +24,8 @@ export type Tab = {
   trip?: { starts_on: string; ends_on: string } | null; // set: a trip, open until a week after its last day
   code?: string | null; code_on?: boolean; // the 6-character join code, and whether the admin left it on
   created_at?: number; // unix seconds
+  offline?: boolean; // this phone's last copy: no signal
+  signedOut?: boolean; // expenses are waiting, but the password has to be entered again first
 };
 
 export class ApiError extends Error {
@@ -29,15 +34,19 @@ export class ApiError extends Error {
 
 export async function api<T = any>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
   let res: Response;
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000); // one bar of signal can hang for minutes
   try {
     res = await fetch(BASE + path, {
       method,
+      signal: stop.signal,
       headers: { "Content-Type": "application/json", ...headers },
       body: body ? JSON.stringify(body) : undefined,
       credentials: "include", // the sign-in session is a cookie on /auth, kept by the phone's own cookie store
     });
   } catch {
     throw new ApiError("No connection. Check your internet and try again.", 0);
+  } finally {
+    clearTimeout(timer);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -138,4 +147,5 @@ export async function forgetTab(slug: string) {
   const all = await readAll();
   delete all[slug];
   await AsyncStorage.setItem(KEY, JSON.stringify(all));
+  await AsyncStorage.multiRemove([`quicktab:tab:${slug}`, `quicktab:queue:${slug}`]); // its copy for no signal (offline.ts)
 }

@@ -31,8 +31,8 @@ FRIEND_LIMIT = (20, 24 * 3600)  # friend requests per user
 INVITE_LIMIT = (1, 7 * 24 * 3600)  # emails from one person to one address, so cancel-and-resend can't pester anyone
 EMAIL_RE = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 SITE = "https://quitz.tech"
-# Accounts (sign in, profile, friends, groups) are switched off: only quick tabs work. True turns them back on.
-ACCOUNTS = False
+# Accounts (sign in, profile, friends, groups) are switched off unless ACCOUNTS=1: only quick tabs work without it.
+ACCOUNTS = os.environ.get("ACCOUNTS") == "1"
 # Join codes: 6 characters to read out across a table. No 0/O, 1/I/L or U, so nothing looks or sounds alike
 CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
 CODE_LIMIT = (10, 600)  # code tries per IP, 10 every 10 minutes. After a wrong one, that IP gets the bot check for the rest of the window

@@ -6,8 +6,8 @@
     "version": "2.1.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#12110e",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#ffffff",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.quicktab.mobile",
@@ -56,7 +56,7 @@
         {
           "image": "./assets/splash-icon.png",
           "imageWidth": 200,
-          "backgroundColor": "#12110e"
+          "backgroundColor": "#06302f"
         }
       ],
       "expo-font",

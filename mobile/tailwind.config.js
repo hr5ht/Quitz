@@ -1,4 +1,4 @@
-// Same tokens as the website (static/style.css). Values come from CSS variables set per theme in src/lib/theme.tsx.
+// Colour tokens. Values come from CSS variables set per theme in src/lib/theme.tsx.
 const token = (name) => `var(--${name})`;
 
 /** @type {import('tailwindcss').Config} */
@@ -11,7 +11,7 @@ module.exports = {
   theme: {
     extend: {
       colors: Object.fromEntries(
-        ["bg", "surface", "surface-2", "surface-3", "line", "line-2", "text", "muted", "dim", "accent", "accent-text", "ink", "ink-text", "edge", "owe", "owed",
+        ["bg", "ground", "surface", "surface-2", "surface-3", "line", "line-2", "text", "muted", "dim", "accent", "accent-text", "ink", "ink-text", "owe", "owed",
           "paper", "paper-ink", "paper-2", "rule", "pos-p", "neg-p"]
           .map((n) => [n, token(n)]),
       ),

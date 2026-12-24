@@ -1,18 +1,19 @@
-// The website's dark palette (frontend/app.css :root.dark): a warm night table, dark receipt paper, one green.
-// The app is dark only, like the site.
+// The app's own look since the 2026 overhaul: white pages, dark teal ink, coloured round icons. Light only.
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { Platform, View } from "react-native";
 import { vars as cssVars } from "nativewind";
 
 const colors = {
-  bg: "#12110e", surface: "#1c1a16", "surface-2": "#24221d", "surface-3": "#302d26", line: "#2a2721", "line-2": "#3d392f",
-  text: "#f2ede2", muted: "#b3ab9b", dim: "#7d7667", accent: "#4cb282", "accent-text": "#0b140f",
-  ink: "#4cb282", "ink-text": "#0b140f", edge: "#2a6e4d", owe: "#ef8a75", owed: "#4cb282",
-  paper: "#1a1814", "paper-ink": "#f2ede2", "paper-2": "#9a9282", rule: "#3d392f", "pos-p": "#4cb282", "neg-p": "#ef8a75",
+  bg: "#ffffff", ground: "#e9f0f0", surface: "#ffffff", "surface-2": "#f1f5f5", "surface-3": "#dce5e5", line: "#e4ebeb", "line-2": "#c9d6d6",
+  text: "#06302f", muted: "#566869", dim: "#627374", accent: "#0b6460", "accent-text": "#ffffff",
+  ink: "#06302f", "ink-text": "#ffffff", owe: "#bf3526", owed: "#0b7358",
+  paper: "#ffffff", "paper-ink": "#06302f", "paper-2": "#566869", rule: "#c9d6d6", "pos-p": "#0b7358", "neg-p": "#bf3526",
 };
-// The site's three fonts, loaded in _layout: Sora for titles and big amounts, Schibsted Grotesk for text, Fragment Mono for figures.
-export const MONO = "FragmentMono_400Regular";
-export const FONTS = { serif: "Sora_800ExtraBold", sans: "SchibstedGrotesk_400Regular", medium: "SchibstedGrotesk_500Medium", semibold: "SchibstedGrotesk_600SemiBold" };
+// Round icons and people. Dark teal reads on all of them.
+export const TINT = { mint: "#7adbc4", lilac: "#bfb0f2", amber: "#ffbe6b", rose: "#ffa9bc", sky: "#a5d3f5", grey: "#dce5e5" };
+// Figtree for text, Alfa Slab One for the big amounts (loaded in _layout). MONO: figures inside text, in Figtree too.
+export const MONO = "Figtree_500Medium";
+export const FONTS = { serif: "Figtree_800ExtraBold", sans: "Figtree_400Regular", medium: "Figtree_500Medium", semibold: "Figtree_600SemiBold", num: "AlfaSlabOne_400Regular" };
 
 // The colour variables as a style: on the app's root, and on each pop-up's root (they render in their own native window).
 const vars = cssVars(Object.fromEntries(Object.entries(colors).map(([k, v]) => [`--${k}`, v])));

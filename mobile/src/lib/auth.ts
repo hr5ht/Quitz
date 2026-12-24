@@ -1,9 +1,11 @@
 // Accounts, the same way the website does it: Neon Auth through our /auth proxy keeps the session in a cookie,
 // and /auth/token turns it into a short-lived token for our own API.
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useEffect, useSyncExternalStore } from "react";
 import { api, ApiError, BASE, loadIdentity, savedTabs, saveIdentity, type Identity } from "@/lib/api";
+import { openTab, sendAll } from "@/lib/offline";
 
-const FLAG = "quicktab:signed-in"; // only for what to show; the session itself is the cookie
+const FLAG = "quicktab:signed-in"; // only for which screens to show; the session itself is the cookie
 const JAR = "quicktab:session";
 const TOKEN_MS = 10 * 60 * 1000; // Neon's last 15 minutes
 let token: string | null = null, tokenAt = 0;
@@ -46,16 +48,36 @@ async function authApi<T = any>(method: string, path: string, body?: unknown): P
 
 export type Me = { email: string; name: string; upi_id: string | null };
 
-export const isSignedIn = async () => !!(await AsyncStorage.getItem(FLAG).catch(() => null));
+// The app needs an account, so the whole app watches this: signed out, only Welcome and Sign in exist (app/_layout).
+let flag: boolean | undefined; // undefined: not read yet
+const watching = new Set<() => void>();
+export async function isSignedIn() {
+  if (flag === undefined) {
+    const kept = !!(await AsyncStorage.getItem(FLAG).catch(() => null));
+    flag ??= kept;
+  }
+  return flag;
+}
+async function setFlag(on: boolean) {
+  if (on) await AsyncStorage.setItem(FLAG, "1");
+  else await AsyncStorage.removeItem(FLAG);
+  flag = on;
+  watching.forEach((f) => f());
+}
+const watch = (f: () => void) => { watching.add(f); return () => { watching.delete(f); }; };
+export function useSignedIn() {
+  useEffect(() => { isSignedIn().then(() => watching.forEach((f) => f())); }, []);
+  return useSyncExternalStore(watch, () => flag);
+}
 
 export async function signIn(email: string, password: string) {
   await authApi("POST", "sign-in/email", { email, password });
-  await AsyncStorage.setItem(FLAG, "1");
+  await setFlag(true);
 }
 
 export async function signUp(name: string, email: string, password: string) {
   await authApi("POST", "sign-up/email", { name, email, password });
-  await AsyncStorage.setItem(FLAG, "1");
+  await setFlag(true);
 }
 
 export async function forgotPassword(email: string) {
@@ -65,7 +87,8 @@ export async function forgotPassword(email: string) {
 async function forget() {
   token = null;
   jar = {};
-  await AsyncStorage.multiRemove([FLAG, JAR]);
+  await AsyncStorage.removeItem(JAR);
+  await setFlag(false);
 }
 
 export async function signOut() {
@@ -83,7 +106,11 @@ export async function deleteAccount(password: string) {
 
 async function authToken(fresh: boolean) {
   if (!fresh && token && Date.now() - tokenAt < TOKEN_MS) return token;
-  token = (await authApi<{ token?: string }>("GET", "token").catch(() => ({ token: undefined }))).token || null;
+  // Only "no session" may read as signed out: a bad signal here must not send you back to Welcome.
+  token = (await authApi<{ token?: string }>("GET", "token").catch((err: ApiError) => {
+    if (err.status !== 401) throw err;
+    return { token: undefined };
+  })).token || null;
   tokenAt = Date.now();
   return token;
 }
@@ -99,7 +126,7 @@ export async function authed<T = any>(method: string, path: string, body?: unkno
     try {
       return await send(true);
     } catch (again) {
-      if ((again as ApiError).status === 401) await AsyncStorage.removeItem(FLAG);
+      if ((again as ApiError).status === 401) await setFlag(false);
       throw again;
     }
   }
@@ -107,7 +134,7 @@ export async function authed<T = any>(method: string, path: string, body?: unkno
 
 // Signed in, a tab or group is read as you: groups need it, tabs don't mind.
 export async function accountHeaders(): Promise<Record<string, string>> {
-  const t = (await isSignedIn()) && (await authToken(false));
+  const t = (await isSignedIn()) && (await authToken(false).catch(() => null)); // no signal: the tab opens from its last copy
   return t ? { Authorization: `Bearer ${t}` } : {};
 }
 
@@ -118,11 +145,15 @@ export const claimTab = (slug: string, id: Identity) =>
 export type Listed = {
   kind: "group" | "tab"; slug: string; name: string; ended: boolean; spent: number; balance: number; members: string[];
   expires_at?: number; hours?: number; me?: number; token?: string | null; admin_token?: string | null;
+  trip?: boolean; people?: { name: string; amount: number }[]; // who settles with you: + they pay you, - you pay them
+  waiting?: boolean; // expenses still on this phone
 };
+const hoursLeft = (t: number) => Math.max(0, Math.round((t - Date.now() / 1000) / 3600));
 
 // Signed in, Home is your account's: your groups and your tabs. Tabs this phone opened before you signed in join it
 // first, and tabs opened elsewhere teach this phone who you are in them.
 export async function myList(): Promise<Listed[]> {
+  const waiting = new Set(await sendAll()); // added without signal: sent now, so the balances below count them
   const [groups, first] = await Promise.all([authed<Listed[]>("GET", "/api/groups"), authed<Listed[]>("GET", "/api/tabs")]);
   let tabs = first;
   const linked = new Set(tabs.map((t) => t.slug));
@@ -134,5 +165,21 @@ export async function myList(): Promise<Listed[]> {
   for (const t of tabs) {
     if ((await loadIdentity(t.slug)).me !== t.me) await saveIdentity(t.slug, { me: t.me, token: t.token, adminToken: t.admin_token });
   }
-  return [...groups.map((g) => ({ ...g, kind: "group" as const })), ...tabs.map((t) => ({ ...t, kind: "tab" as const, hours: Math.max(0, Math.round((t.expires_at! - Date.now() / 1000) / 3600)) }))];
+  return [...groups.map((g) => ({ ...g, kind: "group" as const })), ...tabs.map((t) => ({ ...t, kind: "tab" as const, hours: hoursLeft(t.expires_at!), waiting: waiting.has(t.slug) }))];
+}
+
+// No signal: the tabs this phone has a copy of. Groups live on the account only.
+export async function phoneList(): Promise<Listed[]> {
+  const all = await Promise.all((await savedTabs()).map(async ({ slug, me }): Promise<Listed | null> => {
+    const t = await openTab(slug).catch(() => null);
+    if (!t) return null;
+    const name = (id: number) => t.members.find((m) => m.id === id)?.name ?? "?";
+    return {
+      kind: "tab", slug, name: t.name, ended: t.ended, me, members: t.members.map((m) => m.name), hours: hoursLeft(t.expires_at), trip: !!t.trip,
+      spent: t.expenses.reduce((a, e) => a + (e.deleted || e.kind === "payment" ? 0 : e.amount_paise), 0),
+      balance: me == null ? 0 : t.balances[me] || 0, waiting: t.expenses.some((e) => e.waiting),
+      people: t.settlement.flatMap((p) => (p.to === me ? [{ name: name(p.from), amount: p.amount_paise }] : p.from === me ? [{ name: name(p.to), amount: -p.amount_paise }] : [])),
+    };
+  }));
+  return all.filter((t) => t !== null);
 }

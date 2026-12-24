@@ -44,3 +44,19 @@ def test_offline_sums_match_the_server(file):
         want = money.balances(c["ids"], [(c["payer"], c["amount"], expect)])  # the refused one counts for nothing
         assert {int(m): b for m, b in after.items()} == {m: want[m] + c["balances"][m] for m in c["ids"]}
     print(f"\n{file}: 500 random tabs split and settled exactly as the server does")
+
+
+def test_keypad_sums():
+    node, file = shutil.which("node"), str(ROOT / "mobile/src/lib/sum.ts")
+    if not node or "strip" not in subprocess.run([node, "-p", "process.features.typescript"], capture_output=True, text=True).stdout:
+        pytest.skip("needs a node that runs TypeScript")
+    run = """import(process.argv[1]).then((m) => console.log(JSON.stringify([
+      ["3840", "1200+80×2", "500−120÷4", "10÷3", "0.1+0.2", "5+", "−", "100−200", ""].map(m.sumPaise),
+      ["12.345", "007", "1.5.5", "+5", "5+×2", "123456789", "1.00000", ".5", "100+007"].map((s) => [...s].reduce(m.pressKey, "")),
+      ["Dinner", "cab to airport", "Hotel", "Amber Fort tickets", "Steak", "Restaurant bill", "Business"].map(m.guessCat)])))"""
+    out = subprocess.run([node, "-e", run, file], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout) == [
+        [384000, 136000, 47000, 333, 30, 500, 0, 0, 0],
+        ["12.34", "7", "1.55", "5", "5×2", "12345678", "1.00", "0.5", "100+7"],
+        ["food", "travel", "stay", "activities", "other", "food", "other"]]

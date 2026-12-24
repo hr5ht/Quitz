@@ -1,203 +1,123 @@
-// Home. Signed out: every tab this phone opened or created, with who you are in it, so this list is the account.
-// Signed in: your account's groups and tabs, the same on every device.
+// Home: where you stand overall, then every tab and group on your account and the people in them.
+// No signal: this phone's last copies, so your tabs never vanish.
 import { router, useFocusEffect } from "expo-router";
-import { type ComponentRef, useCallback, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { useCallback, useState } from "react";
+import { Linking, Platform, ScrollView, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { BlurTargetView } from "expo-blur";
-import { FADE, GlassBar, usePrintRefresh, Anim, Tap, Icon, Logo, T, Tag, useConfirm } from "@/components/ui";
-import { forgetTab, rupees, savedTabs, tabTitle, lifeOf, leftText, type ApiError, type Identity, type Tab } from "@/lib/api";
-import { isSignedIn, myList, type Listed } from "@/lib/auth";
-import { openTab } from "@/lib/offline";
-import { useTheme } from "@/lib/theme";
+import { Avatar, Btn, Disc, Err, Field, Icon, Label, Logo, MoneyRow, Seg, Sheet, T, Tap, usePrintRefresh } from "@/components/ui";
+import { api, ApiError, BASE, leftText, money } from "@/lib/api";
+import { myList, phoneList, type Listed } from "@/lib/auth";
+import { TINT, useTheme } from "@/lib/theme";
 
-type Row = { slug: string; identity: Identity; data?: Tab; error?: string };
+const SHOW = [["all", "All"], ["get", "To get"], ["pay", "To pay"]] as const;
+type Show = (typeof SHOW)[number][0];
 
 export default function Home() {
   const { colors } = useTheme();
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [list, setList] = useState<Listed[] | null>(null); // signed in: from your account
+  const insets = useSafeAreaInsets();
+  const [list, setList] = useState<Listed[] | null>(null);
+  const [note, setNote] = useState("");
+  const [show, setShow] = useState<Show>("all");
+  const [joining, setJoining] = useState(false);
 
   const load = useCallback(async () => {
-    if (await isSignedIn()) {
-      try {
-        return setList(await myList());
-      } catch {} // offline, a lapsed session or an older server: this phone's own list, so your tabs never vanish
+    try {
+      setList(await myList());
+      setNote("");
+    } catch (err) {
+      setList(await phoneList());
+      setNote((err as ApiError).status ? (err as Error).message : "No signal. These are the last copies on this phone.");
     }
-    setList(null);
-    const saved = await savedTabs();
-    const loaded = await Promise.all(saved.map(async ({ slug, addedAt, ...identity }): Promise<Row | null> => {
-      try {
-        return { slug, identity, data: await openTab(slug) };
-      } catch (err) {
-        // Gone for good (a day after it closed, or the admin deleted it): openTab dropped it from the phone too.
-        if ((err as ApiError).status === 404) return null;
-        return { slug, identity, error: (err as Error).message };
-      }
-    }));
-    setRows(loaded.filter((r): r is Row => r !== null));
   }, []);
-
   useFocusEffect(useCallback(() => { load(); }, [load]));
-  const insets = useSafeAreaInsets();
-  const page = useRef<ComponentRef<typeof View>>(null); // the scrolling page, which the frosted top bar blurs on Android
-  const refresh = usePrintRefresh(load, insets.top + 51);
+  const refresh = usePrintRefresh(load, insets.top + 8);
 
-  const [confirmEl, ask] = useConfirm();
-  const remove = async (slug: string) => {
-    const waiting = rows?.find((r) => r.slug === slug)?.data?.expenses.some((e) => e.waiting);
-    if (!(await ask("Remove from this phone?", waiting ? "It has expenses that were never sent, and they'd be lost. The tab itself stays open for everyone else." : "The tab stays open for everyone else. You can open it again from the link.", "Remove"))) return;
-    await forgetTab(slug);
-    load();
-  };
+  const keep = (n: number) => show === "all" || (show === "get" ? n > 0 : n < 0);
+  const tabs = (list ?? []).filter((t) => keep(t.balance));
+  const people = (list ?? []).flatMap((t) => (t.people ?? []).map((p) => ({ ...p, slug: t.slug, tab: t.name }))).filter((p) => keep(p.amount));
+  const total = tabs.reduce((a, t) => a + t.balance, 0);
+  const label = show === "get" ? "You get" : show === "pay" ? "You pay" : total > 0 ? "Overall, you get" : total < 0 ? "Overall, you pay" : "Overall";
 
   return (
-    <SafeAreaView edges={[]} className="flex-1 bg-bg">
-      {/* As on a tab: the page scrolls under a frosted logo bar that runs up behind the status bar. */}
-      <BlurTargetView ref={page} style={{ flex: 1 }}>
-      <ScrollView
-        contentContainerClassName="gap-8 px-5"
-        contentContainerStyle={{ paddingTop: insets.top + 76, paddingBottom: insets.bottom + 150 }} // clear of Join with code and Open a tab
-        keyboardShouldPersistTaps="handled"
-        refreshControl={refresh.control}
-      >
-        {list ? (
-          list.length === 0 ? (
-            <View className="items-center gap-2 rounded-2xl border border-dashed border-line-2 px-6 py-8">
-              <View className="mb-2 h-12 w-12 items-center justify-center rounded-2xl bg-surface-2"><Icon.Receipt color={colors.accent} size={22} /></View>
-              <T className="text-[22px] font-bold">Nothing to split yet</T>
-              <T className="text-center text-sm leading-5 text-muted">Tap Open a tab to start one. Your tabs and groups are kept on your account, on every device.</T>
-            </View>
-          ) : (
-            <>
-              <Section title="Groups" rows={list.filter((r) => r.kind === "group")} />
-              <Section title="Tabs" rows={list.filter((r) => r.kind !== "group")} />
-            </>
-          )
-        ) : (
-        <View className="gap-4">
-          <View className="flex-row items-baseline gap-2.5">
-            <T className="text-[30px] font-bold leading-9">Saved on this phone</T>
-            {!!rows?.length && <T mono className="text-[13px] text-muted">{rows.length}</T>}
-          </View>
-          {rows === null ? (
-            <T className="text-sm text-muted">Loading…</T>
-          ) : rows.length === 0 ? (
-            <View className="items-center gap-2 rounded-2xl border border-dashed border-line-2 px-6 py-8">
-              <View className="mb-2 h-12 w-12 items-center justify-center rounded-2xl bg-surface-2"><Icon.Receipt color={colors.accent} size={22} /></View>
-              <T className="text-[22px] font-bold">No tabs yet</T>
-              <T className="text-center text-sm leading-5 text-muted">Tap Open a tab, or Join with code from a friend's tab. It's saved here with who you are, so you never have to keep the link.</T>
-            </View>
-          ) : (
-            <View className="overflow-hidden rounded-2xl border border-line bg-surface p-1.5">
-              {rows.map((r, i) => (
-                <Anim key={r.slug} entering={FADE}>
-                  <TabCard row={r} first={i === 0} onPress={() => router.push(`/g/${r.slug}`)} onLongPress={() => remove(r.slug)} />
-                </Anim>
-              ))}
-            </View>
-          )}
-          {!!rows?.length && <T className="text-xs text-dim">Hold a tab to remove it from this phone.</T>}
+    <SafeAreaView edges={["top"]} className="flex-1 bg-bg">
+      <View className="px-6 pb-3 pt-3">
+        <View className="h-11 flex-row items-center justify-between">
+          <Logo />
+          <Tap accessibilityRole="button" onPress={() => setJoining(true)} className="h-11 justify-center rounded-full bg-surface-2 px-[18px]">
+            <T className="text-[15px] font-semibold">Join with code</T>
+          </Tap>
         </View>
-        )}
+        <T className="pt-4 text-base text-muted">{label}</T>
+        <T className="pb-4 text-[52px] font-black leading-[62px]" style={{ includeFontPadding: false }} numberOfLines={1} adjustsFontSizeToFit>{list ? money(Math.abs(total)) : "…"}</T>
+        <Seg options={SHOW} value={show} onChange={setShow} />
+      </View>
+      <ScrollView contentContainerClassName="pb-6" refreshControl={refresh.control}>
+        {!!note && <T accessibilityLiveRegion="polite" className="mx-6 mt-2 rounded-2xl bg-surface-2 px-4 py-3 text-sm leading-5 text-muted">{note}</T>}
+        {list?.length === 0 ? (
+          <View className="mx-6 mt-4 items-center gap-2 rounded-2xl bg-surface-2 px-6 py-8">
+            <Disc icon={Icon.Receipt} tint={TINT.mint} size={56} />
+            <T className="pt-2 text-[20px] font-bold">Nothing to split yet</T>
+            <T className="text-center text-[15px] leading-5 text-muted">Tap + to open a tab for a bill, a trip or a night out. Or join a friend&apos;s with their code.</T>
+          </View>
+        ) : list && !tabs.length && !people.length ? (
+          <T className="px-6 pt-6 text-[15px] text-muted">{show === "get" ? "Nobody owes you right now." : "You don't owe anyone right now."}</T>
+        ) : null}
+        {!!tabs.length && <T accessibilityRole="header" className="px-6 pb-1 pt-3 text-lg font-bold">Tabs</T>}
+        {tabs.map((t) => {
+          const [icon, tint] = t.ended ? [Icon.Receipt, TINT.grey] : t.kind === "group" ? [Icon.Flat, TINT.lilac] : t.trip ? [Icon.Trip, TINT.amber] : [Icon.Receipt, TINT.mint];
+          const what = t.kind === "group" ? "Group" : t.trip ? "Trip" : "Quick tab";
+          const sub = t.waiting ? "Expenses waiting to be sent" : t.ended ? `${what}, closed` : t.kind === "group" ? `Group, ${t.members.length === 1 ? "1 person" : `${t.members.length} people`}`
+            : t.trip ? `Trip, ${t.members.length === 1 ? "1 person" : `${t.members.length} people`}` : `Quick tab, ${leftText(t.hours ?? 0)}`;
+          // quick tabs all share one name, so they go by who's in them
+          const name = /^quick tab$/i.test(t.name) && t.members.length > 1 ? t.members.slice(0, 3).join(", ") + (t.members.length > 3 ? ` +${t.members.length - 3}` : "") : t.name;
+          return <MoneyRow key={t.slug} badge={<Disc icon={icon} tint={tint} />} name={name} sub={sub} amount={t.balance} onPress={() => router.push(`/g/${t.slug}`)} />;
+        })}
+        {!!people.length && <T accessibilityRole="header" className="px-6 pb-1 pt-5 text-lg font-bold">People</T>}
+        {people.map((p, i) => (
+          <MoneyRow key={i} badge={<Avatar name={p.name} size={46} />} name={p.name} sub={p.tab} amount={p.amount} onPress={() => router.push(`/g/${p.slug}`)} />
+        ))}
+        {!list && <T className="px-6 pt-4 text-[15px]" style={{ color: colors.muted }}>Loading…</T>}
       </ScrollView>
-      </BlurTargetView>
-
       {refresh.slipEl}
-      <GlassBar target={page}><Logo /></GlassBar>
-
-      {confirmEl}
+      <JoinCode open={joining} onClose={() => setJoining(false)} />
     </SafeAreaView>
   );
 }
 
-// Signed in: your groups, or your tabs, as one card of rows. Nothing to show, no section.
-function Section({ title, rows }: { title: string; rows: Listed[] }) {
-  if (!rows.length) return null;
+// A tab's 6-character code ("K7M-4QX"): the server swaps it for the tab.
+function JoinCode({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const shown = code.length > 3 ? `${code.slice(0, 3)}-${code.slice(3)}` : code; // "K7M-4QX"
+  const close = () => { setCode(""); setError(""); onClose(); };
+  const join = async () => {
+    if (code.length !== 6) return setError("A code is 6 letters and numbers.");
+    setBusy(true);
+    try {
+      const { slug } = await api<{ slug: string }>("POST", "/api/code", { code });
+      close();
+      router.push(`/g/${slug}`);
+    } catch (err) {
+      // After a wrong code the server wants Cloudflare's bot check, which only runs in a browser
+      if (err instanceof ApiError && err.status === 428) { close(); return Linking.openURL(`${BASE}/?code=${code}`); }
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <View className="gap-4">
-      <View className="flex-row items-baseline gap-2.5">
-        <T className="text-[30px] font-bold leading-9">{title}</T>
-        <T mono className="text-[13px] text-muted">{rows.length}</T>
+    <Sheet open={open} onClose={close} kicker="Got a code?" title="Join a tab"
+      footer={<Btn variant="ink" className="flex-1" title="Join" busy={busy} disabled={code.length !== 6} onPress={join} />}>
+      <View className="gap-2.5">
+        <Label>The 6-character code from the tab's Share screen</Label>
+        <Field value={shown} onChangeText={(v) => { setCode(v.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 6)); setError(""); }}
+          onSubmitEditing={join} autoFocus placeholder="K7M-4QX" autoCapitalize="characters" autoCorrect={false} autoComplete="off"
+          keyboardType={Platform.OS === "android" ? "visible-password" : "default"} maxLength={7} returnKeyType="go"
+          // tall enough for the big letters with Android's own padding taken out, so the text sits still instead of scrolling
+          className="h-16 py-0 text-center text-[24px] font-semibold" style={{ letterSpacing: 4, textAlignVertical: "center", includeFontPadding: false }} />
+        <Err>{error}</Err>
       </View>
-      <View className="overflow-hidden rounded-2xl border border-line bg-surface p-1.5">
-        {rows.map((r, i) => (
-          <Anim key={r.slug} entering={FADE}>
-            <ListCard row={r} first={i === 0} onPress={() => router.push(`/g/${r.slug}`)} />
-          </Anim>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-// One tab as a list row, like the website's Home: a receipt icon, the name with a time-left tag, who you are,
-// and where you stand in serif, green or red.
-function TabCard({ row, first, onPress, onLongPress }: { row: Row; first: boolean; onPress: () => void; onLongPress: () => void }) {
-  const { colors } = useTheme();
-  const t = row.data;
-  const line = first ? "" : "border-t border-line";
-  if (!t) {
-    return (
-      <Tap onPress={onPress} onLongPress={onLongPress} className={`gap-1 rounded-2xl px-3.5 py-4 ${line}`}>
-        <T className="font-medium">Quick Tab</T>
-        <T className="text-sm text-muted">{row.error}</T>
-      </Tap>
-    );
-  }
-  const me = t.members.find((m) => m.id === row.identity.me);
-  const b = me ? t.balances[me.id] || 0 : 0;
-  const { hours } = lifeOf(t);
-  return (
-    <Tap onPress={onPress} onLongPress={onLongPress} className={`flex-row items-center gap-3.5 px-3.5 py-4 ${line} ${t.ended ? "opacity-60" : ""}`}>
-      <View className="h-11 w-11 items-center justify-center rounded-xl border border-line-2 bg-surface-2">
-        <Icon.Receipt color={colors.accent} size={19} />
-      </View>
-      <View className="flex-1 gap-1.5">
-        <T className="text-[20px] font-bold leading-6" numberOfLines={1}>{tabTitle(t)}</T>
-        <View className="flex-row items-center gap-2">
-          {t.expenses.some((e) => e.waiting) ? <Tag>not sent</Tag> : t.ended ? <Tag>closed</Tag> : <Tag live>{leftText(hours, true)}</Tag>}
-          <T className="flex-1 text-[13px] text-muted" numberOfLines={1}>
-            {me ? `${me.name}${me.id === t.admin_id ? " · admin" : ""}` : "Pick your name"}
-          </T>
-        </View>
-      </View>
-      {me && (
-        <View className="items-end gap-0.5">
-          {!!b && <T className="text-xs text-muted">{b > 0 ? "You get back" : "You owe"}</T>}
-          <T className={`font-bold ${b ? "text-[20px]" : "text-base text-muted"} ${b > 0 ? "text-owed" : b < 0 ? "text-owe" : ""}`}>
-            {b ? rupees(Math.abs(b)) : "Settled"}
-          </T>
-        </View>
-      )}
-    </Tap>
-  );
-}
-
-// A group or tab from your account: what it is, who's in it and what was spent, and where you stand.
-function ListCard({ row, first, onPress }: { row: Listed; first: boolean; onPress: () => void }) {
-  const { colors } = useTheme();
-  const group = row.kind === "group";
-  const names = row.members.length > 3 ? `${row.members.slice(0, 3).join(", ")} +${row.members.length - 3}` : row.members.join(", ");
-  const b = row.balance;
-  return (
-    <Tap onPress={onPress} className={`flex-row items-center gap-3.5 px-3.5 py-4 ${first ? "" : "border-t border-line"} ${row.ended ? "opacity-60" : ""}`}>
-      <View className="h-11 w-11 items-center justify-center rounded-xl border border-line-2 bg-surface-2">
-        {group ? <Icon.Users color={colors.accent} size={19} /> : <Icon.Receipt color={colors.accent} size={19} />}
-      </View>
-      <View className="flex-1 gap-1.5">
-        <T className="text-[20px] font-bold leading-6" numberOfLines={1}>{row.name}</T>
-        <View className="flex-row items-center gap-2">
-          {group ? <Tag live={!row.ended}>{row.ended ? "deleted" : "group"}</Tag> : row.ended ? <Tag>closed</Tag> : <Tag live>{leftText(row.hours ?? 0, true)}</Tag>}
-          <T className="flex-1 text-[13px] text-muted" numberOfLines={1}>{names} · {rupees(row.spent)}</T>
-        </View>
-      </View>
-      <View className="items-end gap-0.5">
-        {!!b && <T className="text-xs text-muted">{b > 0 ? "You get back" : "You owe"}</T>}
-        <T className={`font-bold ${b ? "text-[20px]" : "text-base text-muted"} ${b > 0 ? "text-owed" : b < 0 ? "text-owe" : ""}`}>
-          {b ? rupees(Math.abs(b)) : "Settled"}
-        </T>
-      </View>
-    </Tap>
+    </Sheet>
   );
 }

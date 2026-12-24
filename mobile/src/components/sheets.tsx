@@ -1,22 +1,18 @@
-// Everything that slides up inside a tab: the website's sheets, one for one.
+// The pop-ups and full pages inside a tab: one expense, paying, sharing, and the summary image.
 import * as Clipboard from "expo-clipboard";
 import { File, Paths } from "expo-file-system";
-import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ActivityIndicator, Linking, Platform, Share, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { captureRef } from "react-native-view-shot";
-import { PeopleSheet, myFriends, type Friend, type Pick } from "@/components/people";
-import { Avatar, Tap, Btn, Dashes, Err, Field, Icon, Label, Logo, MenuRow, Receipt, Rows, Sheet, T, useConfirm, type ToastMsg } from "@/components/ui";
+import { Btn, Dashes, Err, Icon, Label, Logo, MenuRow, Receipt, Rows, Sheet, T, type ToastMsg } from "@/components/ui";
 import {
-  BASE, calDay, CATS, catName, forgetTab, plainAmount, plural, rupees, tabUrl, toPaise, tripDates, UPI_HINT, type ApiError, type Category,
+  BASE, calDay, CATS, catName, plainAmount, plural, money, tabUrl, tripDates,
   type Expense, type Identity, type Member, type Payment, type Tab,
 } from "@/lib/api";
-import { authed } from "@/lib/auth";
-import { dropWaiting, keepWaiting, markWaiting, newId } from "@/lib/offline";
-import { splitShares } from "@/lib/waiting";
-import { MONO, useTheme } from "@/lib/theme";
+import { dropWaiting, markWaiting } from "@/lib/offline";
+import { useTheme } from "@/lib/theme";
 
 // What every sheet needs from the tab screen.
 export type Ctx = {
@@ -42,169 +38,6 @@ const undoFor = (c: Ctx, expenseId: number) => () => c.act(() => {
 // ---------- add / edit expense ----------
 
 export type Editing = { id: number; version: number; paidBy: number; description: string; expense: Expense } | null;
-
-export function ExpenseForm({ c, open, editing, onClose }: { c: Ctx; open: boolean; editing: Editing; onClose: () => void }) {
-  const { data, identity } = c;
-  const { colors } = useTheme();
-  // Mounted fresh each time it opens (keyed by the screen): everyone ticked for a new expense, the saved split for an edit.
-  const e = editing?.expense;
-  const amounts = e ? Object.values(e.shares) : [];
-  const [amount, setAmount] = useState(e ? plainAmount(e.amount_paise) : "");
-  const [desc, setDesc] = useState(e?.description ?? "");
-  const byShares = Object.keys(e?.weights ?? {}).length > 0;
-  const [split, setSplit] = useState<"equal" | "shares" | "exact">(byShares ? "shares" : e && Math.max(...amounts) - Math.min(...amounts) > 1 ? "exact" : "equal");
-  const [picked, setPicked] = useState<number[]>(e ? Object.keys(e.shares).map(Number) : data.members.map((m) => m.id));
-  const [exact, setExact] = useState<Record<number, string>>(e ? Object.fromEntries(Object.entries(e.shares).map(([id, s]) => [id, plainAmount(s)])) : {});
-  const [weights, setWeights] = useState<Record<number, number>>( // shares each: everyone 1 to start, or as saved
-    Object.fromEntries(data.members.map((m) => [m.id, byShares ? e!.weights![m.id] ?? 0 : !e || m.id in e.shares ? 1 : 0])));
-  const [cat, setCat] = useState<Category>(e?.category ?? "other"); // trips only
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const save = async () => {
-    setError("");
-    const paise = toPaise(amount);
-    if (!paise) return setError("Enter a valid amount, like 1200 or 99.50.");
-    const body: any = {
-      // Left empty: "Expense #N" (counting deleted ones, so numbers don't repeat), or the old name when editing.
-      description: desc.trim() || (editing ? editing.description : `Expense #${data.expenses.filter((x) => x.kind === "expense").length + 1}`),
-      amount_paise: paise,
-      paid_by: editing ? editing.paidBy : identity.me, // new expenses are paid by you; editing keeps whoever paid
-      split,
-      ...(data.trip && { category: cat }),
-    };
-    if (split === "equal") {
-      body.participants = picked;
-      if (!picked.length) return setError("Pick at least one person.");
-    } else if (split === "shares") {
-      body.weights = weights;
-      if (!Object.values(weights).some(Boolean)) return setError("Give at least one person a share.");
-    } else {
-      body.shares = {};
-      for (const [id, v] of Object.entries(exact)) {
-        if (!v.trim()) continue;
-        const p = toPaise(v);
-        if (p === null) return setError("Exact amounts must be numbers.");
-        body.shares[id] = p;
-      }
-      const sum = Object.values<number>(body.shares).reduce((a, b) => a + b, 0);
-      if (sum !== paise) return setError(`Exact amounts add up to ${rupees(sum)}, not ${rupees(paise)}.`);
-    }
-    setBusy(true);
-    try {
-      if (editing) await c.call("PUT", `/expenses/${editing.id}`, { ...body, version: editing.version });
-      else {
-        // Kept on this phone when there's no signal. Its id makes a second send harmless.
-        const item = { ...body, client_id: newId(), added_at: Math.floor(Date.now() / 1000) };
-        await c.call("POST", "/expenses", item).catch((err) => {
-          if ((err as ApiError).status || data.group) throw err;
-          return keepWaiting(c.slug, item);
-        });
-      }
-      onClose();
-      const now = await c.load();
-      c.toast({ text: editing ? "Changes saved" : now?.offline ? `Kept ${body.description}. It's sent once you have signal` : `Added ${body.description}` });
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const paise = toPaise(amount);
-  const gets = splitShares(paise || 0, data.members.map((m) => m.id), weights);
-  return (
-    <Sheet open={open} onClose={onClose} kicker={editing ? "Edit" : "New expense"} title={editing ? "Edit expense" : "Add expense"}
-      footer={<Btn variant="accent" className="flex-1" busy={busy} onPress={save}
-        title={editing ? "Save changes" : paise ? `Add ${rupees(paise).replace(/\.00$/, "")} expense` : "Add expense"} />}>
-      <T className="text-sm text-muted">Paid by {editing ? (editing.paidBy === identity.me ? "you" : c.nameOf(editing.paidBy)) : "you"}</T>
-      <View className="gap-1.5">
-        <Label>Amount (₹)</Label>
-        {/* Same size for both, centred: baseline alignment is unreliable on a TextInput. Android's font padding would push the digits off centre. */}
-        <View className="flex-row items-center gap-2 border-b border-accent">
-          <T className="text-[40px] font-bold text-muted" style={{ includeFontPadding: false }}>₹</T>
-          <Field value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0" autoFocus={!editing}
-            className="h-14 min-w-0 flex-1 border-0 bg-transparent px-0 text-[40px] font-bold"
-            style={{ borderWidth: 0, paddingVertical: 0, includeFontPadding: false, textAlignVertical: "center" }} />
-        </View>
-      </View>
-      <View className="gap-2">
-        <Label>What for? <T className="text-[11px] normal-case text-dim">optional</T></Label>
-        <Field value={desc} onChangeText={setDesc} maxLength={100} placeholder="Dinner, cab, tickets…" />
-      </View>
-      {data.trip && (
-        <View className="gap-2">
-          <Label>Category</Label>
-          <View className="flex-row flex-wrap gap-2">
-            {CATS.map(([k, name]) => (
-              <Tap key={k} accessibilityRole="radio" accessibilityState={{ checked: cat === k }} onPress={() => setCat(k)}
-                className={`h-10 justify-center rounded-full border px-4 ${cat === k ? "border-ink bg-ink" : "border-line-2 bg-surface"}`}>
-                <T className={`text-sm ${cat === k ? "font-semibold text-ink-text" : "text-muted"}`}>{name}</T>
-              </Tap>
-            ))}
-          </View>
-        </View>
-      )}
-      <View className="gap-2">
-        <Label>Split</Label>
-        <View className="flex-row gap-1 rounded-xl border border-line-2 bg-surface-2 p-1">
-          {(["equal", "shares", "exact"] as const).map((s) => (
-            <Tap key={s} accessibilityRole="radio" accessibilityState={{ checked: split === s }} onPress={() => setSplit(s)}
-              className={`h-10 flex-1 items-center justify-center rounded-lg ${split === s ? "bg-ink" : ""}`}>
-              <T className={`text-sm font-medium ${split === s ? "text-ink-text" : ""}`}>{s === "equal" ? "Equally" : s === "shares" ? "Shares" : "Exact"}</T>
-            </Tap>
-          ))}
-        </View>
-        {split === "equal" ? (
-          <View className="flex-row flex-wrap gap-2">
-            {data.members.map((m) => {
-              const on = picked.includes(m.id);
-              return (
-                <Tap key={m.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
-                  onPress={() => setPicked(on ? picked.filter((x) => x !== m.id) : [...picked, m.id])}
-                  className={`h-11 max-w-full justify-center rounded-xl border px-4 ${on ? "border-ink bg-ink" : "border-line-2 bg-surface"}`}>
-                  <T className={`text-sm ${on ? "font-semibold text-ink-text" : "text-muted"}`} numberOfLines={1}>{m.name}</T>
-                </Tap>
-              );
-            })}
-          </View>
-        ) : split === "shares" ? (
-          <>
-            <T className="text-[13px] leading-5 text-muted">2 for a couple, or one for each night someone stayed. 0 leaves them out.</T>
-            <Rows>
-              {data.members.map((m) => {
-                const key = (by: number, icon: ReactNode, what: string) => (
-                  <Tap accessibilityRole="button" accessibilityLabel={`${what} for ${m.name}`} className="h-11 w-11 items-center justify-center rounded-xl border border-line-2 bg-surface-2"
-                    onPress={() => setWeights((w) => ({ ...w, [m.id]: Math.min(100, Math.max(0, w[m.id] + by)) }))}>{icon}</Tap>
-                );
-                return (
-                  <View key={m.id} className="flex-row items-center gap-2 bg-surface py-2 pl-4 pr-2">
-                    <T className="min-w-0 flex-1 text-[15px]" numberOfLines={1}>{m.name}</T>
-                    <T mono className="text-[13px] text-muted">{gets[m.id] ? rupees(gets[m.id]) : ""}</T>
-                    {key(-1, <Icon.Minus color={colors.text} size={16} />, "One share less")}
-                    <T className="w-7 text-center text-[18px] font-semibold">{weights[m.id]}</T>
-                    {key(1, <Icon.Plus color={colors.text} size={16} />, "One share more")}
-                  </View>
-                );
-              })}
-            </Rows>
-          </>
-        ) : (
-          <Rows>
-            {data.members.map((m) => (
-              <View key={m.id} className="flex-row items-center gap-3 bg-surface pl-4">
-                <T className="flex-1 text-[15px]" numberOfLines={1}>{m.name}</T>
-                <Field value={exact[m.id] ?? ""} onChangeText={(v) => setExact({ ...exact, [m.id]: v })} keyboardType="decimal-pad" placeholder="0"
-                  className="w-32 border-0 border-l border-line text-right" style={{ fontFamily: MONO, borderLeftWidth: 1 }} />
-              </View>
-            ))}
-          </Rows>
-        )}
-      </View>
-      <Err>{error}</Err>
-    </Sheet>
-  );
-}
 
 // ---------- one expense ----------
 
@@ -236,7 +69,7 @@ export function ExpenseDetail({ c, e: next, onClose, onEdit }: { c: Ctx; e: Expe
           {e.error ? `Couldn't be added: ${e.error}` : "Waiting to send. It's only on this phone until you have signal."}
         </T>
       )}
-      <T className="text-[48px] font-bold leading-[52px]">{rupees(e.amount_paise)}</T>
+      <T className="text-[44px] font-black leading-[54px]" style={{ includeFontPadding: false }}>{money(e.amount_paise)}</T>
       {payment ? (
         <T className="text-sm text-muted">{c.label(e.paid_by)} paid {c.label(payee(e))} · {payMethod(e)} · {when(e.created_at)}</T>
       ) : (
@@ -247,7 +80,7 @@ export function ExpenseDetail({ c, e: next, onClose, onEdit }: { c: Ctx; e: Expe
             {Object.entries(e.shares).map(([id, s]) => (
               <View key={id} className="flex-row justify-between bg-surface px-4 py-3">
                 <T>{c.label(Number(id))}{e.weights?.[id] ? <T className="text-muted"> · {plural(e.weights[id], "share")}</T> : null}</T>
-                <T mono>{rupees(s)}</T>
+                <T mono>{money(s)}</T>
               </View>
             ))}
           </Rows>
@@ -305,7 +138,7 @@ export function PaySheet({ c, p: next, onClose }: { c: Ctx; p: Payment | null; o
       });
       onClose();
       await c.load();
-      c.toast({ text: `Paid ${c.nameOf(p.to)} ${rupees(p.amount_paise)}`, action: "Undo", onAction: undoFor(c, id) });
+      c.toast({ text: `Paid ${c.nameOf(p.to)} ${money(p.amount_paise)}`, action: "Undo", onAction: undoFor(c, id) });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -313,27 +146,27 @@ export function PaySheet({ c, p: next, onClose }: { c: Ctx; p: Payment | null; o
     }
   };
   const openApp = (url: string) => Linking.openURL(url).catch(() => setError("That app isn't on this phone. Try another, or pay by hand to the UPI ID."));
-  const title = `Pay ${rupees(p.amount_paise)} to ${to.name}`;
+  const title = `Pay ${money(p.amount_paise)} to ${to.name}`;
 
   return (
     <>
-      <Sheet open={!!next && shown === "choose"} onClose={onClose} kicker="Settle up" title={title}>
+      <Sheet full open={!!next && shown === "choose"} onClose={onClose} kicker="Settle up" title={title}>
         <T className="text-sm text-muted">How are you paying?</T>
         <Rows>
           <MenuRow icon={Icon.Cash} title="Cash" sub="Paid in person, mark it here" onPress={() => swap("method", "Cash")} />
-          <MenuRow icon={Icon.Phone} title="UPI" sub={to.upi_id ? `Opens your UPI app with ${rupees(p.amount_paise)} filled in` : "No UPI ID yet"}
+          <MenuRow icon={Icon.Phone} title="UPI" sub={to.upi_id ? `Opens your UPI app with ${money(p.amount_paise)} filled in` : "No UPI ID yet"}
             disabled={!to.upi_id} onPress={() => swap("method", "UPI")} />
         </Rows>
         {!to.upi_id && <T className="text-sm text-muted">{to.name} hasn't added a UPI ID yet, so it's cash for now.</T>}
       </Sheet>
 
-      <Sheet open={!!next && shown === "method"} onClose={onClose} kicker={step} title={title}
+      <Sheet full open={!!next && shown === "method"} onClose={onClose} kicker={step} title={title}
         footer={<>
           <Btn className="flex-1" title="Back" onPress={() => swap("choose")} />
           <Btn variant={step === "Cash" ? "ink" : "plain"} className="flex-1" busy={busy} onPress={done} title={step === "Cash" ? "Mark as paid" : "I've paid"} />
         </>}>
         {step === "Cash" ? <>
-          <T className="text-lg font-semibold">Did you pay {to.name} {rupees(p.amount_paise)} in cash?</T>
+          <T className="text-lg font-semibold">Did you pay {to.name} {money(p.amount_paise)} in cash?</T>
           <T className="text-sm text-muted">Marking it paid updates balances for everyone.</T>
         </> : <>
           <UpiQr path={`/api/splits/${c.slug}/qr?to=${to.id}&amount=${p.amount_paise}`} />
@@ -342,7 +175,7 @@ export function PaySheet({ c, p: next, onClose }: { c: Ctx; p: Payment | null; o
           {Platform.OS === "ios" ? (
             <Rows>
               {IOS_APPS.map(([name, scheme]) => (
-                <MenuRow key={name} icon={Icon.Phone} title={name} sub={`Pay ${rupees(p.amount_paise)} to ${to.upi_id}`}
+                <MenuRow key={name} icon={Icon.Phone} title={name} sub={`Pay ${money(p.amount_paise)} to ${to.upi_id}`}
                   onPress={() => openApp(upiLink(to, p.amount_paise, c.data.name, scheme))} />
               ))}
             </Rows>
@@ -382,200 +215,6 @@ function UpiQr({ path }: { path: string }) {
         {xml ? <SvgXml xml={xml} width={208} height={208} /> : <ActivityIndicator color="#0d0d0c" />}
       </View>
     </View>
-  );
-}
-
-// ---------- balances ----------
-
-export function BalancesSheet({ c, open, onClose }: { c: Ctx; open: boolean; onClose: () => void }) {
-  const { data, identity } = c;
-  return (
-    <Sheet open={open} onClose={onClose} kicker={`${c.data.members.length} people`} title="Balances">
-      <T className="text-sm text-muted">Debts are simplified, so each line is one real payment.</T>
-      <Rows>
-        {data.members.map((m) => {
-          const b = data.balances[m.id] || 0;
-          const you = m.id === identity.me;
-          const pays = data.settlement.filter((p) => p.from === m.id || p.to === m.id);
-          return (
-            <View key={m.id} className="gap-1.5 bg-surface px-4 py-3">
-              <View className="flex-row justify-between gap-3">
-                <T className="flex-1 font-medium">{c.label(m.id)}</T>
-                <T mono className={b > 0 ? "text-owed" : b < 0 ? "text-owe" : "text-muted"}>
-                  {b > 0 ? `${you ? "get" : "gets"} back ${rupees(b)}` : b < 0 ? `${you ? "owe" : "owes"} ${rupees(-b)}` : "settled"}
-                </T>
-              </View>
-              {pays.map((p, i) => (
-                <View key={i} className="flex-row justify-between border-l border-line-2 pl-3">
-                  <T className="text-[13px] text-muted">{c.label(p.from)} → {c.label(p.to)}</T>
-                  <T mono className="text-[13px] text-muted">{rupees(p.amount_paise)}</T>
-                </View>
-              ))}
-            </View>
-          );
-        })}
-      </Rows>
-    </Sheet>
-  );
-}
-
-// ---------- activity ----------
-
-const ACTIONS: Record<string, string> = {
-  created: "Tab opened", added: "Added", edited: "Edited", deleted: "Deleted", restored: "Restored",
-  member_added: "Member added:", member_removed: "Member removed:", upi_set: "UPI ID updated for", member_renamed: "Name changed:",
-};
-
-export function ActivitySheet({ c, open, onClose }: { c: Ctx; open: boolean; onClose: () => void }) {
-  const { data } = c;
-  const kindOf = (id: number | null) => data.expenses.find((e) => e.id === id)?.kind;
-  // New expenses are already in the expense list, so the log keeps payments and every other change.
-  const shown = data.activity.filter((a) => !(a.action === "added" && kindOf(a.expense_id) === "expense"));
-  return (
-    <Sheet open={open} onClose={onClose} kicker="History" title="Activity">
-      {shown.length ? <Rows>
-        {shown.map((a) => {
-          const d = a.details;
-          const what = d.description ? `${d.description} (${rupees(d.amount_paise)})` : d.name || "";
-          // Only the latest change to each expense can be undone; the server checks this too.
-          const canUndo = !data.ended && !!a.expense_id && data.activity.find((x) => x.expense_id === a.expense_id) === a;
-          return (
-            <View key={a.id} className="flex-row items-center gap-3 bg-surface px-4 py-3">
-              <View className="flex-1 gap-0.5">
-                <T className="text-[15px]">{a.action === "added" ? what : `${ACTIONS[a.action] || a.action} ${what}`}</T>
-                <T className="text-xs text-muted">{when(a.created_at)}</T>
-              </View>
-              {canUndo && <Btn small title="Undo" onPress={() => c.act(() => c.call("POST", `/activity/${a.id}/undo`))} />}
-            </View>
-          );
-        })}
-      </Rows> : <T className="text-muted">Nothing yet.</T>}
-    </Sheet>
-  );
-}
-
-// ---------- admin ----------
-
-export function AdminSheet({ c, open, onClose }: { c: Ctx; open: boolean; onClose: () => void }) {
-  if (c.data.group) return <GroupSheet c={c} open={open} onClose={onClose} />;
-  return <TabAdminSheet c={c} open={open} onClose={onClose} />;
-}
-
-// A group's people, and adding more from your friends or by email, like the website's group sheet.
-function GroupSheet({ c, open, onClose }: { c: Ctx; open: boolean; onClose: () => void }) {
-  const { colors } = useTheme();
-  const { data } = c;
-  const [friends, setFriends] = useState<Friend[]>([]);
-  const [picking, setPicking] = useState(0);
-  const [error, setError] = useState("");
-  const add = async (list: Pick[]) => {
-    setError("");
-    const failed: string[] = [];
-    for (const p of list) {
-      await authed("POST", `/api/groups/${c.slug}/members`, p.email ? { email: p.email } : { friend_id: p.friend_id })
-        .catch((e) => failed.push((e as Error).message));
-    }
-    await c.load();
-    setError(failed.join(" "));
-  };
-  return (
-    <Sheet open={open} onClose={onClose} title="Group"
-      overlay={picking ? <PeopleSheet key={picking} open onClose={() => setPicking(0)} friends={friends} taken={data.members.map((m) => m.name)} onDone={add} /> : null}>
-      <Rows>
-        {data.members.map((m) => (
-          <View key={m.id} className="flex-row items-center gap-3 bg-surface px-4 py-3">
-            <Avatar name={m.name} />
-            <View className="flex-1 gap-0.5">
-              <T className="text-[15px] font-medium" numberOfLines={1}>{m.name}</T>
-              <T className="text-xs text-muted" numberOfLines={1}>
-                {m.id === data.admin_id ? "Owner" : m.invited ? "Invited, waiting for them to say yes" : m.account === false ? "Not in the group any more" : m.upi_id || "No UPI ID"}
-              </T>
-            </View>
-          </View>
-        ))}
-      </Rows>
-      <Btn variant="ink" title="Add people" icon={<Icon.UserPlus color={colors["ink-text"]} size={16} />}
-        onPress={() => { myFriends().then(setFriends); setPicking((k) => k + 1); }} />
-      <Err>{error}</Err>
-    </Sheet>
-  );
-}
-
-function TabAdminSheet({ c, open, onClose }: { c: Ctx; open: boolean; onClose: () => void }) {
-  const { colors } = useTheme();
-  const { data } = c;
-  const [name, setName] = useState("");
-  const [upi, setUpi] = useState("");
-  const [edit, setEdit] = useState<{ id: number; what: "name" | "upi"; value: string } | null>(null);
-  const [error, setError] = useState("");
-  const full = data.members.length >= data.capacity;
-
-  const run = async (fn: () => Promise<unknown>, upiError = false) => {
-    setError("");
-    try {
-      await fn();
-      await c.load();
-      return true;
-    } catch (err) {
-      setError(upiError && (err as any).status === 422 ? UPI_HINT : (err as Error).message);
-      return false;
-    }
-  };
-  const [confirmEl, ask] = useConfirm();
-  const remove = async (m: Member) => {
-    if (await ask(`Remove ${m.name}?`, "They can join again from the link if they need to.", "Remove")) run(() => c.adminApi("DELETE", `/members/${m.id}`));
-  };
-  const deleteTab = async () => {
-    if (!(await ask("Delete this tab?", "It's deleted for everyone, with all its expenses and payments. This can't be undone.", "Delete tab"))) return;
-    try {
-      await c.adminApi("DELETE", "");
-      await forgetTab(c.slug);
-      onClose();
-      router.replace("/");
-    } catch (err) {
-      setError((err as Error).message);
-    }
-  };
-
-  return (
-    <Sheet open={open} onClose={onClose} kicker="Admin only" title="Admin" overlay={confirmEl}>
-      <Rows>
-        {data.members.map((m) => (
-          <View key={m.id} className="gap-2 bg-surface px-4 py-3">
-            <View className="flex-row items-center gap-2">
-              <Tap accessibilityRole="button" accessibilityLabel={`Change ${m.name}'s name`} className="flex-1" hitSlop={8}
-                onPress={() => setEdit({ id: m.id, what: "name", value: m.name })}>
-                <View className="flex-row items-center gap-2"><T className="shrink font-medium">{m.name}</T><Icon.Pencil color={colors.muted} size={13} /></View>
-                <T mono className="text-xs text-muted">{m.upi_id || "no UPI ID"}</T>
-              </Tap>
-              <Btn small title="UPI" onPress={() => setEdit({ id: m.id, what: "upi", value: m.upi_id || "" })} />
-              {m.id !== data.admin_id && <Btn small title="Remove" onPress={() => remove(m)} />}
-            </View>
-            {edit?.id === m.id && (
-              <View className="flex-row gap-2">
-                <Field key={edit.what} className="h-10 flex-1" value={edit.value} onChangeText={(value) => setEdit({ ...edit, value })} maxLength={edit.what === "name" ? 40 : 100}
-                  accessibilityLabel={edit.what === "name" ? "New name" : "UPI ID"} placeholder={edit.what === "name" ? "Name" : "name@bank (empty to clear)"}
-                  autoCapitalize={edit.what === "name" ? "words" : "none"} autoCorrect={false} autoFocus />
-                <Btn small variant="ink" title="Save" disabled={edit.what === "name" && !edit.value.trim()} onPress={async () => {
-                  const value = edit.value.trim();
-                  if (await run(() => c.adminApi("PUT", `/members/${m.id}/${edit.what}`, edit.what === "name" ? { name: value } : { upi_id: value || null }), edit.what === "upi")) setEdit(null);
-                }} />
-              </View>
-            )}
-          </View>
-        ))}
-      </Rows>
-      <Label>Add someone</Label>
-      <Field value={name} onChangeText={setName} maxLength={40} placeholder="Name" autoCapitalize="words" />
-      <Field value={upi} onChangeText={setUpi} maxLength={100} placeholder="UPI ID (optional)" autoCapitalize="none" autoCorrect={false} />
-      <Btn variant="ink" disabled={full || !name.trim()} title={full ? "Full: remove someone first" : "Add person"} onPress={async () => {
-        if (await run(() => c.adminApi("POST", "/members", { name: name.trim(), upi_id: upi.trim() || null }), true)) { setName(""); setUpi(""); }
-      }} />
-      <Err>{error}</Err>
-      <View className="mt-2 border-t border-line pt-4">
-        <Btn variant="danger" title="Delete this tab now" onPress={deleteTab} />
-      </View>
-    </Sheet>
   );
 }
 
@@ -650,7 +289,6 @@ export function SummarySheet({ data, slug, me, open, onClose, recap }: { data: T
   // Laid out at the site's fixed 576px width whatever the screen, then shown scaled to fit: the PNG is the same on every phone.
   const [fit, setFit] = useState({ w: 0, h: 0 });
   const nameOf = (id: number) => data.members.find((m) => m.id === id)?.name ?? "?";
-  const money = (p: number) => rupees(p).replace(/\.00$/, ""); // ₹650, not ₹650.00
   const total = liveExpenses(data).reduce((a, e) => a + e.amount_paise, 0);
   const payments = data.expenses.filter((e) => !e.deleted && e.kind === "payment").reverse();
   const created = data.created_at
@@ -686,7 +324,7 @@ export function SummarySheet({ data, slug, me, open, onClose, recap }: { data: T
   const stamp = left.length ? "SETTLE UP" : "ALL SQUARE", sc = left.length ? c["neg-p"] : c["pos-p"];
 
   return (
-    <Sheet open={open} onClose={onClose} kicker={recap ? data.name : "PNG"} title={recap ? "Trip recap" : "Summary image"} footer={<Btn variant="accent" className="flex-1" busy={busy} title="Share image" onPress={share} />}>
+    <Sheet full open={open} onClose={onClose} kicker={recap ? data.name : "PNG"} title={recap ? "Trip recap" : "Summary image"} footer={<Btn variant="accent" className="flex-1" busy={busy} title="Share image" onPress={share} />}>
       {/* the table the paper lies on, captured with it */}
       <View onLayout={(e) => setFit((f) => ({ ...f, w: e.nativeEvent.layout.width }))} style={{ height: fit.w ? fit.h * (fit.w / 576) : undefined, overflow: "hidden" }}>
       <View style={{ width: 576, transformOrigin: "top left", transform: [{ scale: fit.w ? fit.w / 576 : 1 }] }}>

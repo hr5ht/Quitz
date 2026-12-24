@@ -39,7 +39,7 @@ def claim(slug: str, body: ClaimIn, x_member_token: Optional[str] = Header(None)
     if m["user_id"] and m["user_id"] != u["id"]:
         raise HTTPException(409, "Someone else's account has that name in this tab")
     con.execute("UPDATE members SET user_id = NULL WHERE split_id = ? AND user_id = ?", (s["id"], u["id"]))  # one of you per tab
-    con.execute("UPDATE members SET user_id = ? WHERE id = ?", (u["id"], m["id"]))
+    con.execute("UPDATE members SET user_id = ?, upi_id = COALESCE(?, upi_id) WHERE id = ?", (u["id"], u["upi_id"], m["id"]))  # the UPI ID on your account, if any
     con.commit()
     return {"ok": True}
 

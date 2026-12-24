@@ -50,9 +50,9 @@ def delete_me(u=Depends(current_user), con=Depends(db.get_db)):
 
 @router.get("/api/me/activity")
 def my_activity(u=Depends(current_user), con=Depends(db.get_db)):
-    """The latest changes across every group you're in."""
+    """The latest changes across every tab and group you're in."""
     rows = con.execute(
-        "SELECT a.id, a.action, a.expense_id, a.details, a.created_at, s.slug, s.name AS group_name FROM activity a "
-        "JOIN splits s ON s.id = a.split_id JOIN members m ON m.split_id = s.id "
-        "WHERE m.user_id = ? AND s.owner_user_id IS NOT NULL ORDER BY a.id DESC LIMIT 50", (u["id"],)).fetchall()
+        "SELECT a.id, a.action, a.expense_id, a.details, a.created_at, s.slug, s.name AS group_name, e.kind, e.category FROM activity a "
+        "JOIN splits s ON s.id = a.split_id JOIN members m ON m.split_id = s.id LEFT JOIN expenses e ON e.id = a.expense_id "
+        "WHERE m.user_id = ? ORDER BY a.id DESC LIMIT 50", (u["id"],)).fetchall()
     return [{**dict(r), "details": json.loads(r["details"])} for r in rows]

@@ -1,19 +1,19 @@
-// The website's design language in React Native: a warm dark table, green buttons with a pressed edge, dashed rules, Sora titles.
-import { type ComponentProps, type ComponentRef, type RefObject, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { router } from "expo-router";
+// The app's building blocks: white pages, dark teal buttons that press in, soft fields that answer as you type, paper receipts.
+import { type ComponentProps, type ComponentRef, type RefObject, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  ActivityIndicator, RefreshControl, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
-  useWindowDimensions,
-  type PressableProps, type StyleProp, type TextInputProps, type TextProps, type ViewStyle,
+  ActivityIndicator, RefreshControl, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  type PressableProps, type StyleProp, type TextInputInstance, type TextInputProps, type TextProps, type ViewStyle,
 } from "react-native";
 import { KeyboardAvoidingView, useKeyboardState } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 import { BlurView } from "expo-blur";
 import Reanimated, {
-  Easing, FadeIn, FadeInDown, Keyframe, useAnimatedStyle, useSharedValue, withSpring, withTiming,
+  Easing, FadeIn, FadeInDown, Keyframe, useAnimatedStyle, useSharedValue, withTiming,
 } from "react-native-reanimated";
 import Svg, { Circle, Defs, Line, Mask, Path, Rect } from "react-native-svg";
-import { FONTS, MONO, useTheme } from "@/lib/theme";
+import { money, type Category } from "@/lib/api";
+import { FONTS, MONO, TINT, useTheme } from "@/lib/theme";
 
 // Entering animation around classed content. Reanimated's view is never registered with NativeWind: on Android the
 // interop dropped its style (see-through sheets, no backdrop). So the animated view only animates, and the classes
@@ -22,11 +22,11 @@ export function Anim({ className, children, ...props }: Omit<ComponentProps<type
   return <Reanimated.View {...props}>{className ? <View className={className}>{children}</View> : children}</Reanimated.View>;
 }
 
-// Text in the theme's text colour, unless the className gives it another one. The weight picks the font, as on the
-// site: font-bold is a title or a big amount, so Sora; the rest is Schibsted Grotesk at its own weight.
+// Text in the theme's text colour, unless the className gives it another one. The weight picks the font:
+// font-black is a big amount, so Alfa Slab One; the rest is Figtree at its own weight.
 const COLOR = /(^|\s)text-(text|bg|muted|dim|accent|accent-text|ink-text|owe|owed|paper-ink|paper-2|pos-p|neg-p)(\s|$)/;
 export const fontOf = (className: string, mono?: boolean) =>
-  mono ? MONO : /(^|\s)font-bold/.test(className) ? FONTS.serif : /(^|\s)font-semibold/.test(className) ? FONTS.semibold
+  mono ? MONO : /(^|\s)font-black/.test(className) ? FONTS.num : /(^|\s)font-bold/.test(className) ? FONTS.serif : /(^|\s)font-semibold/.test(className) ? FONTS.semibold
     : /(^|\s)font-medium/.test(className) ? FONTS.medium : FONTS.sans;
 export function T({ mono, className = "", style, ...props }: TextProps & { mono?: boolean; className?: string }) {
   // fontWeight normal: each weight is its own font file, and a synthesized bold on top would smear it.
@@ -34,7 +34,7 @@ export function T({ mono, className = "", style, ...props }: TextProps & { mono?
     style={[{ fontFamily: fontOf(className, mono), fontWeight: "normal" }, style]} {...props} />;
 }
 
-// Pressable that dims while held. Plain styles only: a style function drops the className styles.
+// Pressable that presses in while held. Plain styles only: a style function drops the className styles.
 export function Tap({ style, onPressIn, onPressOut, ...props }: Omit<PressableProps, "style"> & { className?: string; style?: StyleProp<ViewStyle> }) {
   const [down, setDown] = useState(false);
   return (
@@ -42,7 +42,7 @@ export function Tap({ style, onPressIn, onPressOut, ...props }: Omit<PressablePr
       {...props}
       onPressIn={(e) => { setDown(true); onPressIn?.(e); }}
       onPressOut={(e) => { setDown(false); onPressOut?.(e); }}
-      style={[style, down && { opacity: 0.7 }]}
+      style={[style, down && { opacity: 0.85, transform: [{ scale: 0.97 }] }]}
     />
   );
 }
@@ -57,7 +57,7 @@ export function Tag({ children, live, className = "" }: { children: ReactNode; l
   // A small pill, like the site's .tag: green with a dot while live, a hairline outline once closed.
   return (
     <View className={`h-[22px] flex-row items-center gap-1.5 self-start rounded-full border px-2.5 ${live ? "" : "border-line-2"} ${className}`}
-      style={live ? { borderColor: "rgba(76,178,130,0.3)", backgroundColor: "rgba(76,178,130,0.08)" } : undefined}>
+      style={live ? { borderColor: "rgba(11,100,96,0.3)", backgroundColor: "rgba(11,100,96,0.08)" } : undefined}>
       {live && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.owed }} />}
       <T mono className={`text-[11px] ${live ? "text-owed" : "text-muted"}`}>{children}</T>
     </View>
@@ -90,47 +90,40 @@ export function Dashes({ color, width = 1, className = "" }: { color?: string; w
 
 export function Btn({ title, onPress, variant = "plain", small, disabled, busy, className = "", icon, after }: BtnProps) {
   const { colors } = useTheme();
-  // The site's .btn: 12px corners; the main action green, sitting on a darker edge it presses into,
-  // the rest a faint fill with a hairline (dashed for the quiet one).
   const box = {
     ink: "bg-ink border-ink", accent: "bg-ink border-ink", plain: "bg-surface-2 border-line-2",
     danger: "bg-surface-2 border-owe", dangerFill: "bg-owe border-owe", dashed: "bg-transparent border-line-2 border-dashed",
   }[variant];
   const text = { ink: "text-ink-text", accent: "text-ink-text", plain: "text-text", danger: "text-owe", dangerFill: "text-ink-text", dashed: "text-text" }[variant];
   const spin = { ink: colors["ink-text"], accent: colors["ink-text"], plain: colors.text, danger: colors.owe, dangerFill: colors["ink-text"], dashed: colors.text }[variant];
-  const edge = variant === "ink" || variant === "accent";
   const [outer, inner] = split(className);
-  // As on the site: up 1px on hover (a mouse or trackpad), down into the edge while pressed, back up on release.
-  const y = useSharedValue(0);
-  const face = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
-  const to = (v: number, ms: number) => y.set(withTiming(v, { duration: ms }));
+  const k = useSharedValue(1);
+  const face = useAnimatedStyle(() => ({ transform: [{ scale: k.value }] }));
+  const to = (v: number, ms: number) => k.set(withTiming(v, { duration: ms }));
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!(disabled || busy) }}
+      accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }}
       onPress={onPress}
       disabled={disabled || busy}
-      onPressIn={() => to(edge ? 2 : 1, 60)}
-      onPressOut={() => to(0, 160)}
-      onHoverIn={() => to(-1, 150)}
-      onHoverOut={() => to(0, 150)}
+      onPressIn={() => to(0.97, 60)}
+      onPressOut={() => to(1, 160)}
       className={outer}
       style={disabled ? { opacity: 0.4 } : undefined}
     >
-      {/* The edge is a slab 3px below the face, like the site's box-shadow: pressing slides the face onto it, never past a coloured top. */}
-      <View style={edge ? { paddingBottom: 3 } : undefined}>
-        {edge && <View style={{ position: "absolute", left: 0, right: 0, top: 3, bottom: 0, borderRadius: 12, backgroundColor: colors.edge }} />}
-        <Reanimated.View style={face}>
-          <View className={`flex-row items-center justify-center gap-2 rounded-xl border ${/(^|\s)h-/.test(inner) ? "" : small ? "h-10" : "h-12"} ${/(^|\s)px-/.test(inner) ? "" : small ? "px-4" : "px-5"} ${box} ${inner}`}>
-            {busy ? <ActivityIndicator color={spin} /> : icon}
-            <T numberOfLines={1} className={`${small ? "text-sm" : "text-[15px]"} font-semibold ${text}`}>{title}</T>
-            {!busy && after}
-          </View>
-        </Reanimated.View>
-      </View>
+      <Reanimated.View style={face}>
+        <View className={`flex-row items-center justify-center gap-2 border ${/(^|\s)h-/.test(inner) ? "" : small ? "h-10" : "h-14"} ${small ? "rounded-xl" : "rounded-2xl"} ${/(^|\s)px-/.test(inner) ? "" : small ? "px-4" : "px-5"} ${box} ${inner}`}>
+          {busy ? <ActivityIndicator color={spin} /> : icon}
+          <T numberOfLines={1} className={`${small ? "text-sm" : "text-[17px]"} font-semibold ${text}`}>{title}</T>
+          {!busy && after}
+        </View>
+      </Reanimated.View>
     </Pressable>
   );
 }
+
+// The ring around the field you're typing in
+const ring = (color: string) => ({ boxShadow: `0 0 0 4px ${color}26` });
 
 export function Field({ className = "", onFocus, onBlur, ...props }: TextInputProps & { className?: string }) {
   const { colors } = useTheme();
@@ -145,16 +138,53 @@ export function Field({ className = "", onFocus, onBlur, ...props }: TextInputPr
         onBlur={(e) => { setFocus(false); onBlur?.(e); }}
         // Defaults step aside when the className sets its own height, text size or side padding, so they never fight.
         className={[
-          !/(^|\s)h-/.test(inner) && "h-12",
+          !/(^|\s)h-/.test(inner) && (bare ? "h-12" : "h-14"),
           !/(^|\s)text-\[|(^|\s)text-(xs|sm|base|lg|xl|\dxl)/.test(inner) && "text-base",
-          !/(^|\s)px-/.test(inner) && "px-0.5",
-          "bg-transparent text-text", inner,
+          !/(^|\s)px-/.test(inner) && (bare ? "px-0.5" : "px-4"),
+          "bg-transparent text-text", !bare && "rounded-2xl bg-surface", inner,
         ].filter(Boolean).join(" ")}
         {...props}
-        // The site's .field: mono on a dashed underline (drawn below) that turns green while typing.
-        style={[{ fontFamily: MONO, fontWeight: "normal", borderWidth: 0 }, props.style]}
+        style={[{ fontFamily: MONO, fontWeight: "normal", borderWidth: bare ? 0 : 1.5, borderColor: focus ? colors.accent : "#7d8f90" },
+          !bare && focus && ring(colors.accent), props.style]}
       />
-      {!bare && <Dashes color={focus ? colors.accent : colors["line-2"]} width={1.5} />}
+    </View>
+  );
+}
+
+// A tall form field: icon, a label that stays in view, and what's wrong right under it. right: a button or a tick at the end.
+export function Input({ label, icon, error, bad = !!error, right, ref, ...props }: TextInputProps & {
+  label: string; icon: (p: { color: string; size?: number }) => ReactNode; error?: string; bad?: boolean; right?: ReactNode; ref?: RefObject<TextInputInstance | null>;
+}) {
+  const { colors } = useTheme();
+  const [focus, setFocus] = useState(false);
+  const tone = bad ? colors.owe : focus ? colors.accent : "#7d8f90";
+  return (
+    <View>
+      <View className="h-[62px] rounded-2xl bg-surface" style={[{ borderWidth: 1.5, borderColor: tone }, focus && ring(tone)]}>
+        <TextInput ref={ref} accessibilityLabel={label} placeholderTextColor={colors.dim} className="flex-1 pl-[48px] pr-[52px] text-[17px] text-text"
+          {...props}
+          onFocus={(e) => { setFocus(true); props.onFocus?.(e); }} onBlur={(e) => { setFocus(false); props.onBlur?.(e); }}
+          style={{ fontFamily: FONTS.medium, paddingTop: 23, paddingBottom: 4, includeFontPadding: false, textAlignVertical: "center" }} />
+        <View pointerEvents="none" className="absolute left-4 top-0 h-full flex-row items-center">{icon({ color: focus ? colors.accent : colors.muted, size: 21 })}</View>
+        <T pointerEvents="none" className={`absolute left-[48px] top-[9px] text-[13px] font-semibold ${focus ? "text-accent" : "text-muted"}`}>{label}</T>
+        {!!right && <View className="absolute right-0 top-0 h-full w-[52px] items-center justify-center">{right}</View>}
+      </View>
+      {!!error && <T accessibilityLiveRegion="polite" className="px-0.5 pt-1.5 text-[14px] font-medium text-owe">{error}</T>}
+    </View>
+  );
+}
+
+// One choice out of a few, as a pill
+export function Seg<K extends string>({ options, value, onChange }: { options: readonly (readonly [K, string])[]; value: K; onChange: (k: K) => void }) {
+  return (
+    <View accessibilityRole="radiogroup" className="flex-row rounded-full bg-surface-2 p-1">
+      {options.map(([k, name]) => (
+        <Tap key={k} accessibilityRole="radio" accessibilityState={{ checked: k === value }} onPress={() => onChange(k)}
+          className={`h-11 flex-1 items-center justify-center rounded-full ${k === value ? "bg-surface" : ""}`}
+          style={k === value ? { boxShadow: "0 1px 4px rgba(6,48,47,0.18)" } : undefined}>
+          <T className={`text-[15px] font-semibold ${k === value ? "" : "text-muted"}`}>{name}</T>
+        </Tap>
+      ))}
     </View>
   );
 }
@@ -168,32 +198,20 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
   return (
     <Tap accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value }} onPress={() => onChange(!value)} hitSlop={8}
       style={{ width: 44, height: 26, padding: 3, borderRadius: 13, backgroundColor: value ? colors.accent : colors["surface-3"] }}>
-      <Reanimated.View style={[{ width: 20, height: 20, borderRadius: 10, backgroundColor: colors.text }, knob]} />
+      <Reanimated.View style={[{ width: 20, height: 20, borderRadius: 10, backgroundColor: "#ffffff" }, knob]} />
     </Tap>
   );
 }
 
 export const Err = ({ children }: { children?: string }) => (children ? <T className="text-sm text-owe">{children}</T> : null);
 
-// Frosted glass: what's behind shows through, blurred and darkened. Android blurs only content inside the
+// Frosted glass: a light bar over a page (target), or the dark behind a pop-up. Android blurs only content inside the
 // BlurTargetView passed as target (same window); without one (pop-ups are their own window) it's a see-through tint.
 export function Glass({ target, dim = 0.55, style }: { target?: RefObject<ComponentRef<typeof View> | null>; dim?: number; style?: StyleProp<ViewStyle> }) {
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: "hidden" }, style]}>
-      <BlurView tint="dark" intensity={40} blurTarget={target} blurMethod={target ? "dimezisBlurViewSdk31Plus" : "none"} style={StyleSheet.absoluteFill} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(18,17,14,${dim})` }]} />
-    </View>
-  );
-}
-
-// The frosted top bar: pinned over the page, running up behind the status bar, 60px tall below it. Put the page in a
-// BlurTargetView (ref = target) and give its scroll content insets.top + 60 of top padding so it starts below the bar.
-export function GlassBar({ target, children }: { target: RefObject<ComponentRef<typeof View> | null>; children: ReactNode }) {
-  const insets = useSafeAreaInsets();
-  return (
-    <View className="absolute left-0 right-0 top-0 flex-row items-center justify-between border-b border-line px-5" style={{ paddingTop: insets.top, height: insets.top + 60 }}>
-      <Glass target={target} />
-      {children}
+      <BlurView tint={target ? "light" : "dark"} intensity={40} blurTarget={target} blurMethod={target ? "dimezisBlurViewSdk31Plus" : "none"} style={StyleSheet.absoluteFill} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: target ? "rgba(255,255,255,0.8)" : `rgba(6,48,47,${dim})` }]} />
     </View>
   );
 }
@@ -212,74 +230,43 @@ const fade = (ms: number) => Platform.OS === "web" ? FadeIn.duration(ms).easing(
 export const FADE = fade(300);
 const TOAST = fade(250);
 
-// Bottom sheet: the site's dialog.sheet on phones. The panel slides up in .35s over a backdrop that fades in .2s;
-// closing is instant, as on the site. A drag down on the header closes it.
-export function Sheet({ open, onClose, title, kicker, children, footer, overlay }: {
-  open: boolean; onClose: () => void; title: string; kicker?: string; children: ReactNode; footer?: ReactNode;
+// A pop-up in the middle of the screen, or with `full` a page of its own, for the screens that matter: settling up, balances, admin.
+export function Sheet({ open, onClose, title, kicker, children, footer, overlay, full }: {
+  open: boolean; onClose: () => void; title: string; kicker?: string; children: ReactNode; footer?: ReactNode; full?: boolean;
   overlay?: ReactNode; // another pop-up shown over this one (a confirm), nested so it stacks on every platform
 }) {
   const insets = useSafeAreaInsets();
   const { colors, vars } = useTheme();
-  const { height } = useWindowDimensions();
-  const shown = useSharedValue(0);
-  const dim = useSharedValue(0);
-  const drag = useSharedValue(0);
   const kb = useKeyboardState((k) => k.isVisible); // the keyboard covers the home-indicator strip, so no padding for it then
-
-  useEffect(() => {
-    if (!open) return;
-    drag.set(0);
-    shown.set(0);
-    dim.set(0);
-    shown.set(withTiming(1, { duration: 350, easing: EASE }));
-    dim.set(withTiming(1, { duration: 200 }));
-  }, [open, shown, dim, drag]);
-
-  const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
-    onPanResponderMove: (_, g) => drag.set(Math.max(0, g.dy)),
-    onPanResponderRelease: (_, g) => {
-      if (g.dy > 110 || g.vy > 0.9) onClose();
-      else drag.set(withSpring(0, { damping: 20, stiffness: 220, overshootClamping: true })); // never springs up off the bottom
-    },
-  }), [onClose, drag]);
-
-  const backdrop = useAnimatedStyle(() => ({ opacity: dim.value * (1 - Math.min(drag.value / 400, 0.6)) }));
-  const panel = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - shown.value) * height + drag.value }] }));
-
   if (!open) return null;
   return (
-    // Drawn behind the navigation bar too, so the panel reaches the very bottom of the screen on Android as on iOS
     <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <KeyboardAvoidingView behavior="padding" className="flex-1 justify-end" style={vars}>
-        <Reanimated.View style={[StyleSheet.absoluteFill, backdrop]}>
-          <Glass dim={0.5} />
-          <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1" />
-        </Reanimated.View>
-        <Reanimated.View style={[{ maxHeight: "90%", borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1, borderBottomWidth: 0,
-          borderColor: colors["line-2"], backgroundColor: colors.surface, paddingBottom: kb ? 0 : insets.bottom }, panel]}>
-          {/* the panel runs on below the screen's edge, so a lift or the keyboard sliding in never shows a gap under it */}
-          <View pointerEvents="none" style={{ position: "absolute", left: -1, right: -1, top: "100%", height: height, backgroundColor: colors.surface,
-            borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors["line-2"] }} />
-          <View {...pan.panHandlers}>
-            <View className="items-center pt-2.5"><View className="h-1 w-10 rounded-full bg-surface-3" /></View>
-            <View className="flex-row items-center justify-between pb-2 pl-5 pr-3 pt-2">
+      <KeyboardAvoidingView behavior="padding" style={[vars, { flex: 1 }]}>
+        <View accessibilityViewIsModal style={full ? { flex: 1 } : { flex: 1, justifyContent: "center", paddingHorizontal: 20, paddingTop: insets.top + 16, paddingBottom: kb ? 16 : insets.bottom + 16 }}>
+          {full ? <StatusBar style="dark" /> : (
+            <Anim entering={FADE} style={StyleSheet.absoluteFill}>
+              <Glass dim={0.5} />
+              <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1" />
+            </Anim>
+          )}
+          <Reanimated.View entering={full ? pageIn : popIn} style={full ? { flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 6 }
+            : { flexShrink: 1, width: "100%", maxWidth: 440, alignSelf: "center", overflow: "hidden", borderRadius: 26, backgroundColor: colors.surface }}>
+            <View className={`flex-row items-center justify-between ${full ? "pb-1 pl-6 pr-4 pt-2" : "pl-5 pr-3 pt-4"}`}>
               <View className="flex-1 gap-1">
                 {kicker && <Label className="text-accent">{kicker}</Label>}
-                <T className="text-[28px] font-bold leading-8" numberOfLines={1}>{title}</T>
+                <T accessibilityRole="header" className={`font-bold ${full ? "text-[32px] leading-9" : "text-[24px] leading-7"}`} numberOfLines={1}>{title}</T>
               </View>
-              <Tap accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} className="h-10 w-10 items-center justify-center rounded-xl border border-line-2 bg-surface-2">
-                <Icon.X color={colors.text} size={18} />
+              <Tap accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} className="h-11 w-11 items-center justify-center rounded-full bg-surface-2">
+                <Icon.X color={colors.text} size={19} />
               </Tap>
             </View>
-          </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-4 p-5">
-            {children}
-          </ScrollView>
-          {footer && (
-            <View className="flex-row gap-2.5 border-t border-line px-5 py-3">{footer}</View>
-          )}
-        </Reanimated.View>
+            <ScrollView style={full ? { flex: 1 } : { flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerClassName={full ? "gap-4 px-6 py-4" : "gap-4 p-5"}>
+              {children}
+            </ScrollView>
+            {footer && <View className={`flex-row gap-2.5 ${full ? "border-t border-line px-6 pt-3" : "px-5 pb-5"}`}>{footer}</View>}
+            {full && <View style={{ height: kb ? 12 : insets.bottom + 14 }} />}
+          </Reanimated.View>
+        </View>
         {overlay}
       </KeyboardAvoidingView>
     </Modal>
@@ -293,6 +280,7 @@ const popIn = new Keyframe({
   0: { opacity: 0, transform: [{ scale: 0.94 }, { translateY: 8 }] },
   100: { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }], easing: EASE },
 }).duration(260);
+const pageIn = new Keyframe({ 0: { opacity: 0, transform: [{ translateX: 48 }] }, 100: { opacity: 1, transform: [{ translateX: 0 }], easing: EASE } }).duration(240);
 
 export function useConfirm() {
   const { vars, colors } = useTheme();
@@ -361,7 +349,7 @@ export function MenuRow({ icon, title, sub, onPress, disabled }: {
   const { colors } = useTheme();
   return (
     <Tap accessibilityRole="button" onPress={onPress} disabled={disabled} className={`min-h-[64px] flex-row items-center gap-3.5 bg-surface px-4 py-3 ${disabled ? "opacity-40" : ""}`}>
-      <View className="h-10 w-10 items-center justify-center rounded-xl bg-surface-2">{icon({ color: colors.accent, size: 18 })}</View>
+      <View className="h-10 w-10 items-center justify-center rounded-full bg-surface-2">{icon({ color: colors.accent, size: 19 })}</View>
       <View className="flex-1 gap-0.5">
         <T className="text-[15px] font-semibold">{title}</T>
         {sub && <T className="text-xs leading-4 text-muted">{sub}</T>}
@@ -371,22 +359,31 @@ export function MenuRow({ icon, title, sub, onPress, disabled }: {
   );
 }
 
-// A screen's top: a round back button and its title.
-export function BackBar({ title }: { title: string }) {
-  const { colors } = useTheme();
+// A tab or a person, and what's between you
+export function MoneyRow({ badge, name, sub, amount, onPress }: { badge: ReactNode; name: string; sub: string; amount: number; onPress: () => void }) {
   return (
-    <View className="flex-row items-center gap-3 px-5 py-2">
-      <Tap accessibilityRole="button" accessibilityLabel="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/profile"))}
-        className="h-11 w-11 items-center justify-center rounded-xl border border-line-2 bg-surface-2">
-        <Icon.Back color={colors.text} size={18} />
-      </Tap>
-      <T className="text-[28px] font-bold">{title}</T>
-    </View>
+    <Tap accessibilityRole="button" onPress={onPress} className="min-h-[68px] flex-row items-center gap-3.5 px-6 py-2">
+      {badge}
+      <View className="min-w-0 flex-1">
+        <T className="text-[17px] font-semibold" numberOfLines={1}>{name}</T>
+        <T className="text-sm text-muted" numberOfLines={1}>{sub}</T>
+      </View>
+      <View className="items-end">
+        {!!amount && <T className="text-[13px] text-muted">{amount > 0 ? "to get" : "to pay"}</T>}
+        <T className={`text-[17px] font-semibold ${amount > 0 ? "text-owed" : amount < 0 ? "text-owe" : "text-muted"}`}>{amount ? money(Math.abs(amount)) : "Settled"}</T>
+      </View>
+    </Tap>
   );
 }
 
+// A tab's title, for the screens in the bottom bar
+export const PageTitle = ({ children }: { children: string }) => (
+  <T accessibilityRole="header" className="px-6 pb-2 pt-4 text-[32px] font-bold leading-9" style={{ letterSpacing: -0.6 }}>{children}</T>
+);
+
 export function Logo({ size = 26 }: { size?: number }) {
-  // The site's mark (frontend/logo.svg): a ring with its corner cut away, and two green lines in the gap.
+  // The site's mark (frontend/logo.svg): a ring with its corner cut away, and two lines in the gap.
+  const { colors } = useTheme();
   return (
     <View className="flex-row items-center gap-2">
       <Svg width={size} height={size} viewBox="0 0 120 120">
@@ -396,36 +393,31 @@ export function Logo({ size = 26 }: { size?: number }) {
             <Rect x={60} y={82} width={60} height={38} rx={12} fill="#000" />
           </Mask>
         </Defs>
-        <Circle cx={49} cy={49} r={36} fill="none" stroke="#f2ede2" strokeWidth={21} mask="url(#logo-cut)" />
-        <Rect x={66} y={88} width={50} height={11} rx={5.5} fill="#2f9a6a" />
-        <Rect x={66} y={104} width={50} height={11} rx={5.5} fill="#2f9a6a" />
+        <Circle cx={49} cy={49} r={36} fill="none" stroke={colors.text} strokeWidth={21} mask="url(#logo-cut)" />
+        <Rect x={66} y={88} width={50} height={11} rx={5.5} fill={colors.accent} />
+        <Rect x={66} y={104} width={50} height={11} rx={5.5} fill={colors.accent} />
       </Svg>
       <T className="font-bold" style={{ fontSize: size * 0.85, letterSpacing: -size * 0.035 }}>quitz</T>
     </View>
   );
 }
 
-// A receipt, as on the site: dark paper with zigzag torn edges top and bottom, and a thin outline that follows them.
+// A receipt: white paper with round top corners and a torn zigzag bottom, in a thin outline.
 export function Receipt({ children, className = "", pad = "px-6 py-3" }: { children: ReactNode; className?: string; pad?: string }) {
   const { colors } = useTheme();
   const [w, setW] = useState(0);
-  const D = 9;
-  const edge = (top: boolean) => {
-    const n = Math.max(1, Math.round(w / 16)), t = w / n;
-    let d = `M0.5 ${top ? D : 0}`;
-    for (let i = 0; i < n; i++) d += ` L${i * t + t / 2} ${top ? 0.5 : D - 0.5} L${Math.min((i + 1) * t, w - 0.5)} ${top ? D : 0}`;
-    return (
-      <Svg width={w} height={D} style={top ? { marginBottom: -0.5 } : { marginTop: -0.5 }}>
-        <Path d={`${d} Z`} fill={colors.paper} />
-        <Path d={d} fill="none" stroke={colors.rule} strokeWidth={1} />
-      </Svg>
-    );
-  };
+  const D = 8, n = Math.max(1, Math.round(w / 14)), t = w / n;
+  let d = "M0.5 0";
+  for (let i = 0; i < n; i++) d += ` L${i * t + t / 2} ${D - 0.5} L${Math.min((i + 1) * t, w - 0.5)} 0`;
   return (
     <View className={className} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
-      {w > 0 && edge(true)}
-      <View className={pad} style={{ backgroundColor: colors.paper, borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.rule }}>{children}</View>
-      {w > 0 && edge(false)}
+      <View className={pad} style={{ backgroundColor: colors.paper, borderWidth: 1, borderBottomWidth: 0, borderColor: colors.rule, borderTopLeftRadius: 20, borderTopRightRadius: 20 }}>{children}</View>
+      {w > 0 && (
+        <Svg width={w} height={D} style={{ marginTop: -0.5 }}>
+          <Path d={`${d} Z`} fill={colors.paper} />
+          <Path d={d} fill="none" stroke={colors.rule} strokeWidth={1} />
+        </Svg>
+      )}
     </View>
   );
 }
@@ -502,17 +494,6 @@ export const ReceiptLabel = ({ children, right }: { children: string; right?: st
   </View>
 );
 
-// A printed barcode under a receipt: decoration, the same bars every time.
-const BARS = [3, 1, 2, 1, 1, 3, 1, 2, 2, 1, 3, 1, 1, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 1, 1, 3, 1, 2, 1, 2, 3, 1, 1, 2, 1, 3, 2, 1, 2, 1];
-export function Barcode({ code }: { code: string }) {
-  return (
-    <View className="items-center">
-      <View className="h-9 flex-row gap-[1.5px]">{BARS.map((w, i) => <View key={i} className="h-9 bg-paper-ink" style={{ width: w }} />)}</View>
-      <T mono className="mt-1.5 text-[11px] text-paper-2">* {code} *</T>
-    </View>
-  );
-}
-
 // Stroke icons, same shapes as the website's.
 type IconProps = { color: string; size?: number };
 const stroke = (color: string) => ({ fill: "none", stroke: color, strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const });
@@ -544,15 +525,50 @@ export const Icon = {
   Phone: svg((p) => <><Rect x={6} y={2} width={12} height={20} rx={3} {...p} /><Path d="M11 18h2" {...p} /></>),
   Mail: svg((p) => <><Rect x={3} y={5} width={18} height={14} rx={2} {...p} /><Path d="M3 7l9 6 9-6" {...p} /></>),
   UserPlus: svg((p) => <><Circle cx={9} cy={7} r={4} {...p} /><Path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M19 8v6M22 11h-6" {...p} /></>),
+  More: svg((p) => <Path d="M5 12h.01M12 12h.01M19 12h.01" {...p} strokeWidth={3} />),
+  Home: svg((p) => <Path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z" {...p} />),
+  Bell: svg((p) => <Path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4" {...p} />),
+  Eye: svg((p) => <><Path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" {...p} /><Circle cx={12} cy={12} r={3} {...p} /></>),
+  EyeOff: svg((p) => <Path d="M4 4l16 16M9.5 6a9 9 0 0 1 2.500-.5c6 0 9.500 6.500 9.500 6.500a16 16 0 0 1-3 3.600M6 8a16 16 0 0 0-3.500 4S6 18.500 12 18.500a9 9 0 0 0 4-1" {...p} />),
+  Rupee: svg((p) => <Path d="M7 4h10M7 9h10M7 4h3.500a4.500 4.500 0 0 1 0 9H7l7.500 7" {...p} />),
+  Send: svg((p) => <Path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" {...p} />),
+  Cal: svg((p) => <Path d="M4 6h16v14H4zM4 10.500h16M8.500 3.500v4M15.500 3.500v4" {...p} />),
+  Trip: svg((p) => <Path d="M4 8h16v12H4zM9 8V5h6v3M4 13h16" {...p} />),
+  Flat: svg((p) => <Path d="M4 21V9l8-6 8 6v12zM10 21v-6h4v6" {...p} />),
+  Bed: svg((p) => <><Path d="M3 18V6M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-8v5" {...p} /><Circle cx={6.5} cy={10.5} r={1.5} {...p} /></>),
+  Train: svg((p) => <><Rect x={5} y={3} width={14} height={13} rx={3} {...p} /><Path d="M5 10h14M8 20l2-4M16 20l-2-4M9 13h.01M15 13h.01" {...p} /></>),
+  Food: svg((p) => <Path d="M7 3v8a2 2 0 0 0 4 0V3M9 11v10M17 3c-2 0-3 2-3 5s1 4 3 4v9" {...p} />),
+  Ticket: svg((p) => <Path d="M3 7h18v4a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4zM14 7v11" {...p} />),
+  Bag: svg((p) => <Path d="M5 8h14l1 13H4zM9 8V6.500a3 3 0 0 1 6 0V8" {...p} />),
+  Del: svg((p) => <Path d="M9 5h12v14H9l-6-7zM12.500 9.500l5 5M17.500 9.500l-5 5" {...p} />),
+  Out: svg((p) => <Path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" {...p} />),
+  Trash: svg((p) => <Path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6" {...p} />),
   Lock: svg((p) => <><Rect x={5} y={11} width={14} height={10} rx={2} {...p} /><Path d="M8 11V8a4 4 0 0 1 8 0v3" {...p} /></>),
 };
 
-// A person as a round avatar with their initials, like the site's .avatar.
-export const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
-export function Avatar({ name, size = 36, paper }: { name: string; size?: number; paper?: boolean }) {
+// What an expense was for, as a round coloured icon
+export const CAT_LOOK: Record<Category, [(p: IconProps) => ReactNode, string]> = {
+  food: [Icon.Food, TINT.amber], travel: [Icon.Train, TINT.mint], stay: [Icon.Bed, TINT.lilac],
+  activities: [Icon.Ticket, TINT.rose], shopping: [Icon.Bag, TINT.sky], other: [Icon.Receipt, TINT.grey],
+};
+export function Disc({ icon, tint, size = 46 }: { icon: (p: IconProps) => ReactNode; tint: string; size?: number }) {
+  const { colors } = useTheme();
+  return <View className="items-center justify-center rounded-full" style={{ width: size, height: size, backgroundColor: tint }}>{icon({ color: colors.text, size: size * 0.48 })}</View>;
+}
+
+// A person as a round badge: initials on a colour that stays theirs, since it comes from the name.
+export const initials = (name: string) => {
+  const w = name.trim().split(/\s+/);
+  return (w.length > 1 ? w[0].slice(0, 1).toUpperCase() + w[1].slice(0, 1).toUpperCase() : w[0].slice(0, 1).toUpperCase() + w[0].slice(1, 2)) || "?";
+};
+const PEOPLE = [TINT.amber, TINT.lilac, TINT.mint, TINT.rose, TINT.sky, "#d6e07a"];
+export const tintOf = (name: string) => PEOPLE[[...name.trim().toLowerCase()].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % PEOPLE.length];
+// you: dark, so your own badge never shares a colour with a friend's
+export function Avatar({ name, size = 36, you }: { name: string; size?: number; you?: boolean }) {
+  const { colors } = useTheme();
   return (
-    <View className={`items-center justify-center rounded-full ${paper ? "bg-[#e2dccf]" : "border border-line-2 bg-surface-2"}`} style={{ width: size, height: size }}>
-      <T className={`font-medium ${paper ? "text-paper-ink" : "text-muted"}`} style={{ fontSize: size * 0.36 }}>{initials(name)}</T>
+    <View className="items-center justify-center rounded-full" style={{ width: size, height: size, backgroundColor: you ? colors.ink : tintOf(name) }}>
+      <T className={`font-semibold ${you ? "text-ink-text" : ""}`} style={{ fontSize: size * 0.35 }}>{initials(name)}</T>
     </View>
   );
 }

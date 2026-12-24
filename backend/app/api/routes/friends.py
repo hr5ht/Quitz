@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from ... import db
 from ...schemas import FriendIn
 from ...services.friends import answer_friend, request_friend
+from ...services.groups import balances_by_user
 from ..deps import current_user
 
 router = APIRouter()
@@ -19,12 +20,12 @@ def list_friends(u=Depends(current_user), con=Depends(db.get_db)):
         "SELECT f.*, a.name AS from_name, a.email AS from_email, b.name AS to_name FROM friends f "
         "JOIN users a ON a.id = f.from_user LEFT JOIN users b ON b.id = f.to_user "
         "WHERE f.from_user = ? OR f.to_user = ? ORDER BY f.id DESC", (u["id"], u["id"])).fetchall()
-    out = {"friends": [], "requests": [], "sent": []}
+    out, owed = {"friends": [], "requests": [], "sent": []}, balances_by_user(con, u)
     for f in rows:
         mine = f["from_user"] == u["id"]
         them = {"id": f["id"], "name": f["to_name"], "email": f["to_email"]} if mine else {"id": f["id"], "name": f["from_name"], "email": f["from_email"]}
         if f["status"] == "accepted":
-            out["friends"].append(them)
+            out["friends"].append({**them, "balance": owed.get(f["to_user"] if mine else f["from_user"], 0)})
         elif mine:  # a decline stays "sent": the sender is never told, and sees no name before a yes
             out["sent"].append({"id": f["id"], "email": f["to_email"]})
         elif f["status"] == "pending":

@@ -65,6 +65,9 @@ export function rupees(paise: number) {
   return `${sign}₹${Math.floor(p / 100).toLocaleString("en-IN")}.${String(p % 100).padStart(2, "0")}`;
 }
 
+// Without the paise when there are none: ₹650, not ₹650.00
+export const money = (paise: number) => rupees(paise).replace(/\.00$/, "");
+
 // "12.5" -> 1250. null for anything that isn't a plain amount.
 export function toPaise(str: string) {
   const s = String(str).trim().replace(/,/g, "");

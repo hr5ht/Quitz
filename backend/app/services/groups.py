@@ -6,6 +6,7 @@ from ..core.security import admin_token
 from ..utils import now
 from . import email as mail
 from .friends import request_friend
+from .money import settle
 from .splits import load_split, member_ids, money_of
 
 
@@ -64,16 +65,31 @@ def group_of(con, slug, u, ended_ok=False):
     return s
 
 
+def balances_by_user(con, u):
+    """What you settle with each person who has an account, over every tab and group you share. + they pay you."""
+    out = {}
+    for s in con.execute("SELECT s.id, m.id AS me FROM splits s JOIN members m ON m.split_id = s.id WHERE m.user_id = ? AND s.expires_at + ? > ?",
+                         (u["id"], GRACE, now())).fetchall():
+        users = {r["id"]: r["user_id"] for r in con.execute("SELECT id, user_id FROM members WHERE split_id = ?", (s["id"],))}
+        for d, c, amt in settle(money_of(con, s["id"])[1]):
+            other = users[c if d == s["me"] else d]
+            if s["me"] in (d, c) and other:
+                out[other] = out.get(other, 0) + (-amt if d == s["me"] else amt)
+    return out
+
+
 def my_splits(con, u, groups):
-    """Your groups, or your tabs (the ones you're tied to), newest first, with what was spent and where you stand."""
+    """Your groups, or your tabs (the ones you're tied to), newest first, with what was spent, where you stand and with whom."""
     out = []
-    for g in con.execute("SELECT s.id, s.slug, s.name, s.created_at, s.expires_at, s.admin_member_id, m.id AS me, m.pw_hash FROM splits s "
+    for g in con.execute("SELECT s.id, s.slug, s.name, s.created_at, s.expires_at, s.ends_on, s.admin_member_id, m.id AS me, m.pw_hash FROM splits s "
                          "JOIN members m ON m.split_id = s.id WHERE m.user_id = ? AND (s.owner_user_id IS NOT NULL) = ? "
                          "AND s.expires_at + ? > ? ORDER BY s.created_at DESC", (u["id"], groups, GRACE, now())).fetchall():
         spent, bal = money_of(con, g["id"])
+        names = {r["id"]: r["name"] for r in con.execute("SELECT id, name FROM members WHERE split_id = ? ORDER BY id", (g["id"],))}
         last = con.execute("SELECT MAX(created_at) AS t FROM activity WHERE split_id = ?", (g["id"],)).fetchone()["t"]
         row = {"slug": g["slug"], "name": g["name"], "ended": g["expires_at"] < now(), "spent": spent, "balance": bal.get(g["me"], 0),
-               "updated_at": last or g["created_at"], "members": [r["name"] for r in con.execute("SELECT name FROM members WHERE split_id = ? ORDER BY id", (g["id"],))]}
+               "updated_at": last or g["created_at"], "members": list(names.values()), "trip": bool(g["ends_on"]),
+               "people": [{"name": names[c if d == g["me"] else d], "amount": -amt if d == g["me"] else amt} for d, c, amt in settle(bal) if g["me"] in (d, c)]}
         if not groups:  # a tab knows you by its own session, so a new device gets that from your account
             token = g["pw_hash"] and admin_token(g["id"], g["pw_hash"])
             row.update(expires_at=g["expires_at"], me=g["me"], token=token, admin_token=token if g["me"] == g["admin_member_id"] else None)

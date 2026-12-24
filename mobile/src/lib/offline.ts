@@ -1,6 +1,6 @@
 // Working without signal: the last copy of each tab, and expenses waiting to be sent. The website's twin is offline.js.
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { api, ApiError, forgetTab, loadIdentity, type Tab } from "./api";
+import { api, ApiError, forgetTab, loadIdentity, savedTabs, type Tab } from "./api";
 import { withWaiting, type Waiting } from "./waiting";
 
 const tabKey = (slug: string) => `quicktab:tab:${slug}`;
@@ -56,6 +56,17 @@ function sendWaiting(slug: string) {
     }
     return false;
   })().finally(() => { sending[slug] = undefined; }));
+}
+
+// Everything waiting on this phone, in every tab. Returns the tabs that still have some.
+export async function sendAll() {
+  const slugs: string[] = [];
+  await Promise.all((await savedTabs()).map(async ({ slug }) => {
+    if (!(await waitingIn(slug)).length) return;
+    await sendWaiting(slug);
+    if ((await waitingIn(slug)).length) slugs.push(slug);
+  }));
+  return slugs;
 }
 
 // A tab from the server, or this phone's last copy when there's no signal (offline: true). What's waiting goes up first

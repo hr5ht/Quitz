@@ -2,7 +2,7 @@
 // and /auth/token turns it into a short-lived token for our own API.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useSyncExternalStore } from "react";
-import { api, ApiError, BASE, loadIdentity, savedTabs, saveIdentity, type Identity } from "@/lib/api";
+import { api, ApiError, BASE, forgetTab, loadIdentity, savedTabs, saveIdentity, type Identity } from "@/lib/api";
 import { openTab, sendAll } from "@/lib/offline";
 
 const FLAG = "quicktab:signed-in"; // only for which screens to show; the session itself is the cookie
@@ -146,8 +146,17 @@ export type Listed = {
   kind: "group" | "tab"; slug: string; name: string; ended: boolean; spent: number; balance: number; members: string[];
   expires_at?: number; hours?: number; me?: number; token?: string | null; admin_token?: string | null;
   trip?: boolean; people?: { name: string; amount: number }[]; // who settles with you: + they pay you, - you pay them
+  admin?: boolean; // you opened it, so you can delete it. Not known without signal
   waiting?: boolean; // expenses still on this phone
 };
+// Gone from Home. Yours is deleted for everyone; someone else's only leaves your list (a group: you leave it).
+export async function dropTab(t: Listed) {
+  const url = `/api/splits/${t.slug}`;
+  if (t.admin) await authed("DELETE", url, undefined, t.admin_token ? { "X-Admin-Token": t.admin_token } : {});
+  else if (t.kind === "group") await authed("POST", `/api/groups/${t.slug}/leave`);
+  else await authed("DELETE", `${url}/claim`);
+  await forgetTab(t.slug); // or this phone would put it back on the list
+}
 const hoursLeft = (t: number) => Math.max(0, Math.round((t - Date.now() / 1000) / 3600));
 
 // Signed in, Home is your account's: your groups and your tabs. Tabs this phone opened before you signed in join it

@@ -44,6 +44,15 @@ def claim(slug: str, body: ClaimIn, x_member_token: Optional[str] = Header(None)
     return {"ok": True}
 
 
+@router.delete("/api/splits/{slug}/claim")
+def unclaim(slug: str, u=Depends(current_user), con=Depends(db.get_db)):
+    """Takes a tab off your account's list. The tab, and your name and expenses in it, stay for everyone else."""
+    s = load_split(con, slug, ended_ok=True)
+    con.execute("UPDATE members SET user_id = NULL WHERE split_id = ? AND user_id = ?", (s["id"], u["id"]))
+    con.commit()
+    return {"ok": True}
+
+
 def category_of(s, kind, category):
     """Only a trip's expenses have a category. Payments never do."""
     return category if s["ends_on"] and kind == "expense" else None

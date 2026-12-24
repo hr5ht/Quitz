@@ -4,7 +4,7 @@ import pytest
 from app import db
 from app.api.routes.friends import list_friends
 from app.api.routes.me import my_activity
-from app.api.routes.splits import add_expense, claim, create
+from app.api.routes.splits import add_expense, claim, create, unclaim
 from app.core.security import dec, enc
 from app.schemas import ClaimIn, ExpenseIn, MemberIn, SplitIn
 from app.services.groups import my_splits
@@ -24,6 +24,16 @@ def test_claim_brings_your_upi_id(con):
     for u, m in zip((a, b), con.execute("SELECT id FROM members ORDER BY id").fetchall()):
         claim(slug, ClaimIn(member_id=m["id"]), None, u=u, con=con)
     assert [dec(r["upi_id"]) for r in con.execute("SELECT upi_id FROM members ORDER BY id")] == ["a@bank", "b@tab"]  # none on the account: the tab's stays
+
+
+def test_taking_a_tab_off_your_list_keeps_it_for_others(con):
+    a, b = [con.execute("INSERT INTO users (id, email, name, created_at) VALUES (?, ?, ?, 0) RETURNING *", (n, f"{n}@x.co", n)).fetchone() for n in "ab"]
+    slug = create(SplitIn(members=[MemberIn(name="A"), MemberIn(name="B")], name="T"), con=con)["slug"]
+    for u, m in zip((a, b), con.execute("SELECT id FROM members ORDER BY id").fetchall()):
+        claim(slug, ClaimIn(member_id=m["id"]), None, u=u, con=con)
+    assert [my_splits(con, u, False)[0]["admin"] for u in (a, b)] == [True, False]  # only the one who opened it may delete it
+    unclaim(slug, u=b, con=con)
+    assert my_splits(con, b, False) == [] and my_splits(con, a, False)[0]["members"] == ["A", "B"]
 
 
 def test_account_lists(con):

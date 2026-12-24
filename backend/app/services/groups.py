@@ -88,7 +88,7 @@ def my_splits(con, u, groups):
         names = {r["id"]: r["name"] for r in con.execute("SELECT id, name FROM members WHERE split_id = ? ORDER BY id", (g["id"],))}
         last = con.execute("SELECT MAX(created_at) AS t FROM activity WHERE split_id = ?", (g["id"],)).fetchone()["t"]
         row = {"slug": g["slug"], "name": g["name"], "ended": g["expires_at"] < now(), "spent": spent, "balance": bal.get(g["me"], 0),
-               "updated_at": last or g["created_at"], "members": list(names.values()), "trip": bool(g["ends_on"]),
+               "updated_at": last or g["created_at"], "members": list(names.values()), "trip": bool(g["ends_on"]), "admin": g["me"] == g["admin_member_id"],
                "people": [{"name": names[c if d == g["me"] else d], "amount": -amt if d == g["me"] else amt} for d, c, amt in settle(bal) if g["me"] in (d, c)]}
         if not groups:  # a tab knows you by its own session, so a new device gets that from your account
             token = g["pw_hash"] and admin_token(g["id"], g["pw_hash"])

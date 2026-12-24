@@ -4,9 +4,9 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Linking, Platform, ScrollView, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { Avatar, Btn, Disc, Err, Field, Icon, Label, Logo, MoneyRow, Seg, Sheet, T, Tap, usePrintRefresh } from "@/components/ui";
+import { Avatar, Btn, Disc, Err, Field, Icon, Label, Logo, MoneyRow, Seg, Sheet, T, Tap, useConfirm, usePrintRefresh } from "@/components/ui";
 import { api, ApiError, BASE, leftText, money } from "@/lib/api";
-import { myList, phoneList, type Listed } from "@/lib/auth";
+import { dropTab, myList, phoneList, type Listed } from "@/lib/auth";
 import { TINT, useTheme } from "@/lib/theme";
 
 const SHOW = [["all", "All"], ["get", "To get"], ["pay", "To pay"]] as const;
@@ -30,6 +30,22 @@ export default function Home() {
     }
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
+  const [confirmEl, ask] = useConfirm();
+  const drop = async (t: Listed, name: string) => {
+    const group = t.kind === "group", unsettled = t.balance ? ` You still ${t.balance > 0 ? "get" : "owe"} ${money(Math.abs(t.balance))} here.` : "";
+    const lost = t.waiting ? " Expenses not sent yet are lost." : "";
+    const sure = t.admin
+      ? await ask(`Delete ${name}?`, `${group ? "It closes for everyone, and is deleted after a day." : "It's deleted for everyone, with all its expenses and payments. This can't be undone."}${unsettled}${lost}`, "Delete")
+      : await ask(group ? `Leave ${name}?` : `Remove ${name}?`, `${group ? "Your past expenses stay for the others." : "Only you lose it from Home. Everyone else keeps it, and its link still works."}${unsettled}${lost}`, group ? "Leave" : "Remove");
+    if (!sure) return;
+    try {
+      await dropTab(t);
+      setList((l) => l && l.filter((x) => x.slug !== t.slug));
+      setNote("");
+    } catch (err) {
+      setNote((err as Error).message);
+    }
+  };
   const refresh = usePrintRefresh(load, insets.top + 8);
 
   const keep = (n: number) => show === "all" || (show === "get" ? n > 0 : n < 0);
@@ -70,7 +86,9 @@ export default function Home() {
             : t.trip ? `Trip, ${t.members.length === 1 ? "1 person" : `${t.members.length} people`}` : `Quick tab, ${leftText(t.hours ?? 0)}`;
           // quick tabs all share one name, so they go by who's in them
           const name = /^quick tab$/i.test(t.name) && t.members.length > 1 ? t.members.slice(0, 3).join(", ") + (t.members.length > 3 ? ` +${t.members.length - 3}` : "") : t.name;
-          return <MoneyRow key={t.slug} badge={<Disc icon={icon} tint={tint} />} name={name} sub={sub} amount={t.balance} onPress={() => router.push(`/g/${t.slug}`)} />;
+          const canDrop = t.admin !== undefined && !(t.kind === "group" && t.ended); // no signal, or a group already on its way out
+          return <MoneyRow key={t.slug} badge={<Disc icon={icon} tint={tint} />} name={name} sub={sub} amount={t.balance} onPress={() => router.push(`/g/${t.slug}`)}
+            hint={canDrop ? "Hold to delete" : undefined} onHold={canDrop ? () => drop(t, name) : undefined} />;
         })}
         {!!people.length && <T accessibilityRole="header" className="px-6 pb-1 pt-5 text-lg font-bold">People</T>}
         {people.map((p, i) => (
@@ -79,6 +97,7 @@ export default function Home() {
         {!list && <T className="px-6 pt-4 text-[15px]" style={{ color: colors.muted }}>Loading…</T>}
       </ScrollView>
       {refresh.slipEl}
+      {confirmEl}
       <JoinCode open={joining} onClose={() => setJoining(false)} />
     </SafeAreaView>
   );

@@ -1,5 +1,8 @@
+import hashlib
 import os
 import sqlite3
+
+from .core import config
 
 # Postgres (Neon) when DATABASE_URL is set, as on Vercel; a local SQLite file otherwise (dev and tests).
 DATABASE_URL = os.environ.get("DATABASE_URL")
@@ -125,10 +128,11 @@ def lookups(con):
 
 
 def trip_owners(con):
-    """Trips are private to their members' accounts: one opened by someone with an account is theirs."""
-    con.execute("UPDATE splits SET owner_user_id = (SELECT user_id FROM members WHERE id = splits.admin_member_id) "
-                "WHERE ends_on IS NOT NULL AND owner_user_id IS NULL "
-                "AND EXISTS (SELECT 1 FROM members WHERE id = splits.admin_member_id AND user_id IS NOT NULL)")
+    """Trips are private to their members' accounts: one opened by someone with an account is theirs. The open trip stays as it is."""
+    for s in con.execute("SELECT s.id, s.slug, m.user_id FROM splits s JOIN members m ON m.id = s.admin_member_id "
+                         "WHERE s.ends_on IS NOT NULL AND s.owner_user_id IS NULL AND m.user_id IS NOT NULL").fetchall():
+        if hashlib.sha256(s["slug"].encode()).hexdigest() != config.OPEN_TRIP:
+            con.execute("UPDATE splits SET owner_user_id = ? WHERE id = ?", (s["user_id"], s["id"]))
 
 
 # Each runs once per database, in this order. Add new ones at the end; never change or remove one that has shipped.

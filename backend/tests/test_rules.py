@@ -55,6 +55,16 @@ def test_the_open_trip_stays_open_and_safe(con, monkeypatch):
     assert [tuple(r) for r in con.execute("SELECT * FROM splits")] == before  # its row was never written
 
 
+def test_the_update_gives_old_trips_an_owner_but_not_the_open_one(con, monkeypatch):
+    user(con, "u1")
+    slugs = [splits.create(SplitIn(members=[MemberIn(name="A")]), user=None, con=con)["slug"] for _ in range(2)]
+    con.execute("UPDATE splits SET ends_on = '2027-01-11', starts_on = '2027-01-08'")
+    con.execute("UPDATE members SET user_id = 'u1'")
+    monkeypatch.setattr(config, "OPEN_TRIP", hashlib.sha256(slugs[0].encode()).hexdigest())
+    db.trip_owners(con)
+    assert [r["owner_user_id"] for r in con.execute("SELECT owner_user_id FROM splits ORDER BY id")] == [None, "u1"]
+
+
 def test_an_email_counts_once_it_is_proved(con, monkeypatch):
     claims = {"sub": "a", "email": "Friend@x.co", "name": "A"}
     monkeypatch.setattr(config, "ACCOUNTS", True)

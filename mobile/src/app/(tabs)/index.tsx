@@ -145,7 +145,7 @@ function JoinCode({ open, onClose }: { open: boolean; onClose: () => void }) {
     <Sheet open={open} onClose={close} title="Join with a code"
       footer={<Btn variant="ink" className="flex-1" title="Join" busy={busy} disabled={code.length !== 6} onPress={join} />}>
       <View className="gap-4">
-        <T className="text-[15px] leading-[21px] text-muted">For quick tabs: a friend finds it under Share. To be in a trip or group, ask someone in it to add you.</T>
+        <T className="text-[15px] leading-[21px] text-muted">For quick tabs: a friend finds it under Share. To be in a trip or group, ask its admin to add you.</T>
         <Field value={shown} onChangeText={(v) => { setCode(v.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 6)); setError(""); }}
           onSubmitEditing={join} autoFocus placeholder="K7M-4QX" autoCapitalize="characters" autoCorrect={false} autoComplete="off"
           keyboardType={Platform.OS === "android" ? "visible-password" : "default"} maxLength={7} returnKeyType="go"

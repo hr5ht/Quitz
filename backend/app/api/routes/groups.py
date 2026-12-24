@@ -6,7 +6,7 @@ from ... import db
 from ...core.config import FOREVER
 from ...schemas import GroupIn, GroupMemberIn, OwnerIn, RenameIn
 from ...services.groups import add_to_group, add_user_member, friend_user, group_of, my_splits
-from ...services.splits import group_member, load_split, log, member_ids, money_of, require_admin
+from ...services.splits import group_member, load_split, log, member_ids, members_only, money_of, require_admin
 from ...utils import now
 from ..deps import current_user
 
@@ -47,10 +47,12 @@ def list_tabs(u=Depends(current_user), con=Depends(db.get_db)):
 
 @router.post("/api/groups/{slug}/members")
 def add_group_member(slug: str, body: GroupMemberIn, u=Depends(current_user), con=Depends(db.get_db)):
-    """Any member can bring in one of their friends, or anyone by email. Tabs and trips too, for whoever is in one with their account."""
+    """A trip's or group's admin brings in one of their friends, or anyone by email. In a quick tab, whoever is in it with their account."""
     s = load_split(con, slug, user=u)
     if not group_member(con, s, u):
         raise HTTPException(403, "Only someone in it can add people")
+    if members_only(s) and s["owner_user_id"] != u["id"]:
+        raise HTTPException(403, "Only the admin can add people")
     if s["capacity"] and len(member_ids(con, s["id"])) >= s["capacity"]:
         raise HTTPException(400, f"It's full ({s['capacity']} people)")
     if not body.friend_id and not body.email:

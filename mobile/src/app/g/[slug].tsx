@@ -289,7 +289,7 @@ export default function TabScreen() {
           <Tap accessibilityRole="button" accessibilityLabel={`You're ${me.name} here. Change who you are`} onPress={() => setSwitching(true)} className="h-11 w-11 items-center justify-center">
             <View className="rounded-full"><Avatar name={me.name} size={34} you /></View>
           </Tap>
-        ) : data.ended ? <View className="w-11" /> : (
+        ) : data.ended || (data.private && !isAdmin) ? <View className="w-11" /> : ( // only the admin adds people
           <Tap accessibilityRole="button" accessibilityLabel="Add people" onPress={() => setSheet("people")} className="h-11 w-11 items-center justify-center">
             <Icon.UserPlus color={colors.text} size={22} />
           </Tap>

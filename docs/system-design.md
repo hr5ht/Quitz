@@ -44,7 +44,7 @@ There is one backend, and both clients use the same API. quitz never touches mon
 | | Quick tab | Trip | Group |
 |---|---|---|---|
 | For | One bill or evening | A journey with dates | A flat, couple or team |
-| How people get in | Link, or a code in the app | Added by someone in it, as a friend or by email | Added by someone in it, as a friend or by email |
+| How people get in | Link, or a code in the app | Added by its admin, as a friend or by email | Added by its admin, as a friend or by email |
 | Who can open it | Anyone with the link | Its members, signed in | Its members, signed in |
 | Who you are | You pick your name on each phone | Your account | Your account |
 | UPI IDs | Typed in the tab | From each person's profile | From each person's profile |

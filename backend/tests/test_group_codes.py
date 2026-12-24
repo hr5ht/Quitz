@@ -63,6 +63,17 @@ def test_adding_people_to_a_trip_or_tab(con):
     assert refused(lambda: add(a, "new@x.co")) == 400  # full
 
 
+def test_only_the_admin_adds_people_to_a_trip_or_group(con):
+    a, b = (user(con, n) for n in "ab")
+    day = time.strftime("%Y-%m-%d", time.localtime(now()))
+    trip = splits.create(SplitIn(members=[MemberIn(name="a")], name="Goa", trip=TripIn(starts_on=day, ends_on=day)), user=a, con=con)["slug"]
+    for slug in (trip, groups.create_group(GroupIn(name="Flat"), u=a, con=con)["slug"]):
+        add = lambda u, email: groups.add_group_member(slug, GroupMemberIn(email=email), u=u, con=con)
+        add(a, "b@x.co")
+        assert refused(lambda: add(b, "c@x.co")) == 403  # b is in it, but isn't the admin
+        assert names(con, slug, a) == ["a", "b"]
+
+
 def test_trip_is_for_its_members(con):
     a, b, stranger = (user(con, n) for n in "abs")
     a = con.execute("UPDATE users SET upi_id = ? WHERE id = 'a' RETURNING *", (enc("a@bank"),)).fetchone()

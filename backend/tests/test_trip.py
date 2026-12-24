@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from app import db
 from app.api.routes.splits import add_expense, add_member, create, edit_expense, enter, get_budget, read, rename_member, set_budget, undo
 from app.core.config import IST, TRIP_SETTLE
+from app.core.security import hash_password
 from app.services.groups import add_user_member
 from app.schemas import BudgetIn, EnterIn, ExpenseIn, JoinIn, MemberIn, RenameIn, SplitIn, TripIn
 
@@ -154,8 +155,14 @@ def test_budget_is_yours_on_every_device(con):
 
 
 def test_you_change_your_name_and_the_admin_anyones(con):
-    t = create(SplitIn(members=[MemberIn(name="Asha")], admin_password="pass1"), user=None, con=con)
-    asha = read(t["slug"], user=None, con=con)["members"][0]["id"]
+    with pytest.raises(HTTPException) as e:  # new tabs can't have a password; the ones that do keep it until they close
+        create(SplitIn(members=[MemberIn(name="Asha")], admin_password="pass1"), user=None, con=con)
+    assert e.value.status_code == 400
+    t = create(SplitIn(members=[MemberIn(name="Asha")]), user=None, con=con)
+    asha, pw = t["admin_id"], hash_password("pass1")
+    con.execute("UPDATE splits SET admin_pw_hash = ? WHERE slug = ?", (pw, t["slug"]))
+    con.execute("UPDATE members SET pw_hash = ? WHERE id = ?", (pw, asha))
+    t["admin_token"] = enter(t["slug"], asha, EnterIn(password="pass1"), con=con)["admin_token"]
     ravi = add_member(t["slug"], JoinIn(name="Ravi", password="pass2"), x_member_token=None, con=con)
 
     def rename(member_id, name, member=None, admin=None):

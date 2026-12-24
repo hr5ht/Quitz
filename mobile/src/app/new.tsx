@@ -68,7 +68,7 @@ export default function New() {
         const you = me ?? await authed<Me>("GET", "/api/me");
         const t = await (trip ? authed : api)("POST", "/api/splits", {
           members: [you.name, ...all.filter((p) => !p.friend_id && !p.email).map((p) => p.name)].map((n) => ({ name: n })),
-          admin_password: null, website: "", name: trip ? name.trim() : "Quick Tab",
+          website: "", name: trip ? name.trim() : "Quick Tab",
           ...(trip && { trip: { starts_on: range.from, ends_on: range.to } }),
         });
         slug = t.slug;

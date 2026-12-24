@@ -68,6 +68,8 @@ def create(body: SplitIn, user=Depends(maybe_user), con=Depends(db.get_db)):
     """A quick tab, for anyone. A trip belongs to an account, and only its members' accounts open it."""
     if body.website:
         raise HTTPException(400, "Bad request")
+    if body.admin_password:
+        raise HTTPException(400, "Tabs don't have passwords any more. Turn off Password protect and try again.")
     names = [m.name.strip().lower() for m in body.members]
     if len(set(names)) != len(names):
         raise HTTPException(400, "Member names must be unique")
@@ -90,8 +92,6 @@ def create(body: SplitIn, user=Depends(maybe_user), con=Depends(db.get_db)):
         if not body.name.strip() or body.name.strip() == "Quick Tab":
             raise HTTPException(400, "Give the trip a name")
         body.name = body.name.strip()
-    if trip:
-        body.admin_password = None  # your account is the way in
     slug, token, sid, admin_id = create_split(con, body)
     if trip:
         con.execute("UPDATE members SET user_id = ?, name = ?, upi_id = ? WHERE id = ?", (user["id"], user["name"], user["upi_id"], admin_id))

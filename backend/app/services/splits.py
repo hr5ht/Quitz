@@ -9,7 +9,7 @@ from fastapi import HTTPException
 
 from ..core import config
 from ..core.config import CODE_ALPHABET, DEMO, DEMO_TTL, GRACE, IST, TRIP_SETTLE, TTL
-from ..core.security import admin_token, enc, hash_password
+from ..core.security import admin_token, enc
 from ..utils import now
 from . import money
 
@@ -65,6 +65,7 @@ def require_admin(s, token, user=None):
 
 def member_auth(con, s, token):
     """(protected, member_id). A split is password protected when its admin has a member password.
+    shortcut: new splits can't have one; delete all of this once the last that does has closed, by 20 January 2027.
     member_id is whoever the token belongs to, or None."""
     rows = con.execute("SELECT id, pw_hash FROM members WHERE split_id = ? AND pw_hash IS NOT NULL", (s["id"],)).fetchall()
     who = next((r["id"] for r in rows if token and hmac.compare_digest(token, admin_token(s["id"], r["pw_hash"]))), None)
@@ -164,21 +165,18 @@ def new_code(con):
 def create_split(con, body, name=None):
     name = name or body.name
     slug = secrets.token_urlsafe(16)  # 128-bit, unguessable
-    pw_hash = hash_password(body.admin_password) if body.admin_password else ""
     t, trip = now(), body.trip
     sid = con.execute(
         "INSERT INTO splits (slug, name, admin_pw_hash, last_activity_at, expires_at, created_at, capacity, starts_on, ends_on) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-        (slug, name, pw_hash, t, trip_expiry(trip) if trip else t + TTL, t, body.size,
+        (slug, name, "", t, trip_expiry(trip) if trip else t + TTL, t, body.size,
          trip and trip.starts_on.isoformat(), trip and trip.ends_on.isoformat()),
     ).fetchone()["id"]
     ids = [con.execute("INSERT INTO members (split_id, name, upi_id) VALUES (?, ?, ?) RETURNING id",
                        (sid, m.name, enc(m.upi_id))).fetchone()["id"] for m in body.members]
-    if pw_hash:  # the admin password is also the admin's own member password
-        con.execute("UPDATE members SET pw_hash = ? WHERE id = ?", (pw_hash, ids[0]))
     con.execute("UPDATE splits SET admin_member_id = ?, code = ? WHERE id = ?", (ids[0], None if trip or name == DEMO else new_code(con), sid))
     log(con, sid, "created", None, {"name": name})
-    return slug, admin_token(sid, pw_hash), sid, ids[0]
+    return slug, admin_token(sid, ""), sid, ids[0]
 
 
 def money_of(con, split_ids):

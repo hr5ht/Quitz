@@ -223,7 +223,7 @@ if ($("code-join")) {
     $("code-check").replaceChildren();
     window.turnstile.render($("code-check"), {
       sitekey,
-      theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
+      theme: "dark",
       callback: (token) => {
         check = token;
         $("code-check").hidden = true;

@@ -1,9 +1,9 @@
-/* The signed-out landing page, in the app's look: white, with the headline and its receipt on dark teal.
+/* The signed-out landing page, in the app's look: dark, with the headline and its receipt on a lighter teal.
    Only applies once home.js adds body.landing; the signed-in home keeps app.css as it is. */
 
 body.landing {
   --bg-2: var(--surface-2); --ink-2: var(--muted); --ink-3: var(--dim);
-  --green: var(--accent); --green-hi: var(--ink); --green-tint: #def5ef; --on-green: #ffffff;
+  --ink: var(--text); --paper: var(--surface-2); --green: var(--accent); --green-hi: var(--ink-hi); --green-tint: #123b35; --on-green: #06302f;
   --out: cubic-bezier(.16, 1, .3, 1);
   font: 400 17px/1.55 var(--sans); caret-color: var(--green);
 }
@@ -22,7 +22,7 @@ body.landing h3 { font-weight: 700; }
 .wrap, body.landing .page { width: min(var(--page), 100% - 48px); margin-inline: auto; }
 
 /* ---------- header ---------- */
-body.landing { --pill: rgb(6 48 47 / .06); }
+body.landing { --pill: rgb(255 255 255 / .08); }
 body.landing .top { padding-inline: max(24px, (100% - var(--page)) / 2); }
 .top-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .top-gh, .top-demo { display: none; }
@@ -115,12 +115,12 @@ body.landing .page { max-width: none; padding: 0; gap: 0; animation: none; }
 
 /* steps: cards like the tabs above, a coloured torn top over the bit of the app it's about */
 .flow { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: auto 1fr; gap: 20px; margin-top: 40px; counter-reset: step; }
-.flow-step { --c: var(--mint); display: grid; grid-row: span 2; grid-template-rows: subgrid; gap: 0; overflow: hidden; border: var(--hair); border-radius: 28px; background: var(--surface); box-shadow: var(--lift);
+.flow-step { --c: var(--mint-d); display: grid; grid-row: span 2; grid-template-rows: subgrid; gap: 0; overflow: hidden; border: var(--hair); border-radius: 28px; background: var(--surface); box-shadow: var(--lift);
   counter-increment: step; transition: transform .4s var(--out), box-shadow .4s; }
-.flow-step:nth-child(2) { --c: var(--lilac); } .flow-step:nth-child(3) { --c: var(--amber); }
-.flow-step:hover { transform: translateY(-4px); box-shadow: 0 2px 4px rgb(6 48 47 / .05), 0 24px 40px -20px rgb(6 48 47 / .3); }
+.flow-step:nth-child(2) { --c: var(--lilac-d); } .flow-step:nth-child(3) { --c: var(--amber-d); }
+.flow-step:hover { transform: translateY(-4px); box-shadow: 0 24px 40px -20px rgb(0 0 0 / .8); }
 .flow-text { position: relative; padding: 24px 24px 36px; background: var(--c); mask: var(--tear); }
-.flow-text::before { content: counter(step) / ""; position: absolute; top: 18px; right: 18px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: rgb(255 255 255 / .75); font: 400 19px/1 var(--num); }
+.flow-text::before { content: counter(step) / ""; position: absolute; top: 18px; right: 18px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: rgb(255 255 255 / .14); font: 400 19px/1 var(--num); }
 .flow-text b { display: block; padding-right: 48px; font: 800 24px/1.2 var(--display); letter-spacing: -0.03em; }
 .flow-text span { display: block; margin-top: 10px; max-width: 34ch; }
 .art { align-content: center; display: grid; gap: 10px; padding: 18px 24px 26px; font-size: 15px; }
@@ -128,32 +128,32 @@ body.landing .page { max-width: none; padding: 0; gap: 0; animation: none; }
 .art-field { display: flex; align-items: center; height: 44px; padding: 0 14px; border-radius: 14px; border: 1.5px solid var(--green); background: var(--paper); font-weight: 500; }
 .caret { width: 2px; height: 20px; margin-left: 2px; background: var(--green); }
 .art-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.art-chips em { font-style: normal; font-size: 14px; padding: 5px 12px; border-radius: 999px; font-weight: 600; background: var(--lilac); }
+.art-chips em { font-style: normal; font-size: 14px; padding: 5px 12px; border-radius: 999px; font-weight: 600; background: var(--lilac); color: var(--on); }
 .art-chips em:nth-child(1) { background: var(--ink); color: var(--ink-text); } .art-chips em:nth-child(2) { background: var(--amber); } .art-chips em:nth-child(3) { background: var(--mint); }
-.art-link { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 8px 0 14px; border-radius: 14px; border: var(--hair); background: #f7fafa; font-weight: 600; }
+.art-link { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 8px 0 14px; border-radius: 14px; border: var(--hair); background: var(--surface-2); font-weight: 600; }
 .art-link .i { width: 18px; height: 18px; color: var(--green); }
-.copied { margin-left: auto; font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: 8px; background: var(--ink); color: var(--on-green); }
+.copied { margin-left: auto; font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: 8px; background: var(--green); color: var(--on-green); }
 .art-joined { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ink-2); }
 .dots { display: flex; }
 .dots em { display: grid; place-items: center; width: 28px; height: 28px; margin-right: -8px; border-radius: 50%; border: 2px solid var(--surface);
-  background: var(--amber); font: normal 600 12px var(--sans); color: var(--ink); }
+  background: var(--amber); font: normal 600 12px var(--sans); color: var(--on); }
 .dots em:nth-child(2) { background: var(--mint); } .dots em:last-child { margin-right: 0; background: var(--lilac); }
 .art-add { display: flex; gap: 6px; align-items: baseline; padding-top: 10px; border-top: 1px solid var(--line-2); font-size: 14px; color: var(--ink-2); }
 .art-add b { color: var(--ink); font-weight: 600; }
 .art-add strong, .art-owe strong { margin-left: auto; color: var(--ink); font-weight: 600; }
 .art-owe { display: flex; align-items: baseline; font-weight: 500; }
 .art-owe strong { font: 400 26px/1 var(--num); }
-.art-btn { display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; border-radius: 14px; background: var(--ink); color: var(--ink-text); font-weight: 600; }
+.art-btn { display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; border-radius: 14px; background: var(--green); color: var(--on-green); font-weight: 600; }
 .art-btn .i { width: 16px; height: 16px; stroke-width: 2; }
 .art-cash { text-align: center; font-size: 14px; color: var(--ink-3); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--line-2); }
 
 /* nine payments or three */
 .graphs { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 48px; }
 .graph-card { overflow: hidden; padding-bottom: 16px; border-radius: 28px; border: var(--hair); background: var(--surface); box-shadow: var(--lift); }
-.graph-card figcaption { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 20px 24px 28px; background: var(--rose); mask: var(--tear); }
-.graph-card.is-quitz figcaption { background: var(--mint); }
+.graph-card figcaption { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 20px 24px 28px; background: var(--rose-d); mask: var(--tear); }
+.graph-card.is-quitz figcaption { background: var(--mint-d); }
 .graph-card figcaption b { font: 800 20px/1.25 var(--display); letter-spacing: -0.02em; }
-.graph-card figcaption span { padding: 6px 14px; border-radius: 99px; background: rgb(255 255 255 / .75); font: 600 15px var(--sans); }
+.graph-card figcaption span { padding: 6px 14px; border-radius: 99px; background: rgb(255 255 255 / .14); font: 600 15px var(--sans); }
 .graph { display: block; width: 100%; max-width: 420px; margin: 8px auto 0; }
 .graph .e { fill: none; stroke-width: 1.6; stroke-linecap: round; }
 .graph.naive .e { stroke: #7d8f90; marker-end: url(#ah-grey); }
@@ -161,16 +161,15 @@ body.landing .page { max-width: none; padding: 0; gap: 0; animation: none; }
 #ah-green path { fill: var(--green); }
 .graph .node circle { fill: var(--c); }
 .graph .node:nth-of-type(1) { --c: var(--amber); } .graph .node:nth-of-type(2) { --c: var(--ink); } .graph .node:nth-of-type(3) { --c: var(--mint); } .graph .node:nth-of-type(4) { --c: var(--lilac); }
-.graph .node text { font: 600 12px var(--sans); text-anchor: middle; fill: var(--ink); }
-.graph .node:nth-of-type(2) text { fill: var(--ink-text); }
-.graph .amt { font: 700 13px var(--sans); text-anchor: middle; fill: var(--green); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; }
+.graph .node text { font: 600 12px var(--sans); text-anchor: middle; fill: var(--on); }
+.graph .amt { font: 700 13px var(--sans); text-anchor: middle; fill: var(--green); paint-order: stroke; stroke: var(--surface); stroke-width: 5px; }
 
 /* the fine print */
-/* a long receipt lying on lilac */
-.lp-section.lp-trust { --ink-2: #06302f; --ink-3: #06302f; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 56px; align-items: center; margin: 40px 0; padding: clamp(36px, 5vw, 64px) clamp(24px, 5vw, 64px); border-radius: 40px; background: var(--lilac); }
-.terms-wrap { filter: drop-shadow(0 14px 22px rgb(6 48 47 / .2)); }
+/* a long receipt lying on deep lilac */
+.lp-section.lp-trust { --ink-2: var(--on-ink); --ink-3: var(--on-ink); display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 56px; align-items: center; margin: 40px 0; padding: clamp(36px, 5vw, 64px) clamp(24px, 5vw, 64px); border-radius: 40px; background: var(--lilac-d); }
+.terms-wrap { filter: drop-shadow(0 14px 22px rgb(0 0 0 / .35)); }
 .trust-copy p { margin-top: 16px; max-width: 42ch; color: var(--ink-2); font-size: 17px; line-height: 1.6; text-wrap: pretty; }
-.terms { padding: 22px 32px; background: var(--paper); mask: var(--torn); color: var(--muted); font-size: 16px; line-height: 1.55; }
+.terms { --ink: var(--on); --line-2: #c9d6d6; padding: 22px 32px; background: #ffffff; mask: var(--torn); color: var(--paper-2); font-size: 16px; line-height: 1.55; }
 body.landing .trust-copy h2 { font-size: clamp(32px, 3.8vw, 48px); line-height: 1.04; letter-spacing: -0.025em; }
 .trust-copy .terms-sub { margin-top: 10px; color: var(--ink-3); font: 400 15px/1.6 var(--mono); }
 .terms dl > div:last-child { border-bottom: 0; }
@@ -182,8 +181,8 @@ body.landing .trust-copy .terms-end { font-weight: 600; color: var(--ink); }
 #landing-faq { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 32px 72px; align-items: start; }
 #landing-faq[hidden] { display: none; }
 .faq { display: grid; gap: 12px; }
-.faq details { --c: var(--mint); overflow: hidden; border: var(--hair); border-radius: 22px; background: var(--surface); box-shadow: var(--lift); }
-.faq details:nth-child(2) { --c: var(--lilac); } .faq details:nth-child(3) { --c: var(--amber); } .faq details:nth-child(4) { --c: var(--rose); } .faq details:nth-child(5) { --c: var(--sky); }
+.faq details { --c: var(--mint-d); overflow: hidden; border: var(--hair); border-radius: 22px; background: var(--surface); box-shadow: var(--lift); }
+.faq details:nth-child(2) { --c: var(--lilac-d); } .faq details:nth-child(3) { --c: var(--amber-d); } .faq details:nth-child(4) { --c: var(--rose-d); } .faq details:nth-child(5) { --c: var(--sky-d); }
 .faq summary { display: flex; justify-content: space-between; align-items: center; gap: 24px; min-height: 64px; padding: 16px 22px; cursor: pointer; list-style: none;
   font: 600 18px/1.35 var(--sans); }
 /* an open question gets a torn top of its own */
@@ -192,7 +191,7 @@ body.landing .trust-copy .terms-end { font-weight: 600; color: var(--ink); }
 .faq summary::after { content: ""; flex: none; width: 10px; height: 10px; margin-right: 4px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
   transform: translateY(-3px) rotate(45deg); transition: transform .3s var(--out); }
 .faq details[open] summary::after { transform: translateY(3px) rotate(-135deg); }
-.faq details:not([open]) summary:hover { background: color-mix(in srgb, var(--c) 28%, transparent); }
+.faq details:not([open]) summary:hover { background: var(--surface-2); }
 .faq details p { padding: 12px 22px 22px; color: var(--ink-2); max-width: 64ch; }
 @media (prefers-reduced-motion: no-preference) {
   .faq details[open] p { animation: rise .35s var(--out); }

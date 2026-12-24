@@ -67,7 +67,7 @@ def test_trip_is_for_its_members(con):
     a, b, stranger = (user(con, n) for n in "abs")
     a = con.execute("UPDATE users SET upi_id = ? WHERE id = 'a' RETURNING *", (enc("a@bank"),)).fetchone()
     day = time.strftime("%Y-%m-%d", time.localtime(now()))
-    body = lambda *names: SplitIn(members=[MemberIn(name=n) for n in names], name="Goa", trip=TripIn(starts_on=day, ends_on=day), admin_password="pass1")
+    body = lambda *names: SplitIn(members=[MemberIn(name=n) for n in names], name="Goa", trip=TripIn(starts_on=day, ends_on=day))
     assert refused(lambda: splits.create(body("a"), user=None, con=con)) == 401
     assert refused(lambda: splits.create(body("a", "plain name"), user=a, con=con)) == 400
     t = splits.create(body("typed"), user=a, con=con)

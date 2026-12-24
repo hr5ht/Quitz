@@ -21,7 +21,7 @@ function countNames() {
 }
 function openNames() {
   $("g-you").textContent = $("my-name").value.trim();
-  $("names-go").firstChild.textContent = $("protect").checked || isTrip() ? "Next" : "Open tab"; // the password or dates come after
+  $("names-go").firstChild.textContent = isTrip() ? "Next" : "Open tab"; // the dates come after
   $("names-error").textContent = "";
   countNames();
   $("names-sheet").showModal();
@@ -37,25 +37,7 @@ $("members").onkeydown = (e) => {
 };
 $("names-close").onclick = $("names-back").onclick = () => $("names-sheet").close();
 
-// The admin password window. It opens on top of the names, so Back lands on them again.
-const pwOk = () => $("admin-password").value.length >= 4;
-function openPw() {
-  $("pw-admin").textContent = $("my-name").value.trim();
-  $("pw-go").firstChild.textContent = isTrip() ? "Next" : "Open tab"; // a trip's dates come after
-  $("pw-error").textContent = "";
-  $("pw-sheet").showModal();
-  $("admin-password").focus();
-}
-$("admin-password").oninput = () => { $("pw-hint").classList.toggle("ok", pwOk()); $("pw-error").textContent = ""; };
-$("admin-password").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("pw-go").click(); } };
-$("pw-show").onclick = (e) => {
-  const show = $("admin-password").type === "password";
-  $("admin-password").type = show ? "text" : "password";
-  e.currentTarget.textContent = show ? "Hide" : "Show";
-  e.currentTarget.setAttribute("aria-pressed", show);
-};
-$("pw-close").onclick = $("pw-back").onclick = () => $("pw-sheet").close();
-for (const d of [$("names-sheet"), $("pw-sheet")]) d.addEventListener("click", (e) => { if (e.target === d) d.close(); }); // the dimmed backdrop
+$("names-sheet").addEventListener("click", (e) => { if (e.target === $("names-sheet")) $("names-sheet").close(); }); // the dimmed backdrop
 
 function setSize(n) {
   people = Math.min(MAX, Math.max(MIN, n));
@@ -162,14 +144,7 @@ $("size-up").onclick = () => setSize(people + 1);
 $("add-names").onchange = (e) => {
   $("names-sub").textContent = e.target.checked ? "You'll type them after you tap Open tab" : "Or everyone adds themselves from the link";
 };
-function showProtect() {
-  const on = $("protect").checked;
-  $("protect-sub").textContent = on ? "Everyone signs in with their own password" : "Off: anyone can pick any name";
-  preview();
-}
-$("protect").onchange = showProtect;
 $("my-name").value = new URLSearchParams(location.search).get("name") || ""; // from a /new?name= link
-showProtect();
 setSize(MIN);
 const asked = new URLSearchParams(location.search).get("kind");
 $("kind-back").hidden = !signedIn();
@@ -177,14 +152,11 @@ setKind(!signedIn() ? "quick" : ["trip", "quick"].includes(asked) ? asked : null
 
 $("create").onsubmit = async (e) => {
   e.preventDefault();
-  // "Add names now" and "Password protect" each ask in their own window first; the last window's button opens the tab.
-  // A trip's dates come last of all. Each window's button moves on to the next one.
-  const go = e.submitter, protect = $("protect").checked, later = (...btns) => btns.some((b) => go === $(b));
-  const error = $("dates-sheet").open ? $("dates-error") : $("pw-sheet").open ? $("pw-error") : $("names-sheet").open ? $("names-error") : $("error");
-  $("error").textContent = $("names-error").textContent = $("pw-error").textContent = $("dates-error").textContent = "";
-  if ($("add-names").checked && !later("names-go", "pw-go", "dates-go")) return openNames();
-  if (protect && !later("pw-go", "dates-go")) return openPw();
-  if (protect && !pwOk()) { error.textContent = "Use at least 4 characters."; $("admin-password").focus(); return; }
+  // "Add names now" and a trip's dates each ask in their own window first; the last window's button opens the tab.
+  const go = e.submitter, later = (...btns) => btns.some((b) => go === $(b));
+  const error = $("dates-sheet").open ? $("dates-error") : $("names-sheet").open ? $("names-error") : $("error");
+  $("error").textContent = $("names-error").textContent = $("dates-error").textContent = "";
+  if ($("add-names").checked && !later("names-go", "dates-go")) return openNames();
   if (isTrip() && go !== $("dates-go")) return openDates();
   if (isTrip() && tripError()) return (error.textContent = tripError());
   // You go first: the server makes the first member the admin. Anyone left out joins from the link.
@@ -195,20 +167,16 @@ $("create").onsubmit = async (e) => {
     const { slug, admin_token, admin_id } = await api("POST", "/api/splits", {
       members: [{ name: $("my-name").value.trim() }, ...others.map((name) => ({ name }))],
       size: size(),
-      admin_password: protect ? $("admin-password").value : null,
       website: $("website").value,
       name: isTrip() ? $("trip-name").value.trim() : "Quick Tab",
       trip: isTrip() ? {
         starts_on: from, ends_on: to,
       } : null,
     });
-    // No passwords: this device opens the split as you. Protected: you sign in with your password like everyone.
-    if (!protect) saveIdentity(slug, { me: admin_id, adminToken: admin_token });
+    saveIdentity(slug, { me: admin_id, adminToken: admin_token });
     const share = `${ORIGIN}/g/${slug}`;
     $("share-link").textContent = share;
-    $("created-note").textContent = protect
-      ? "Everyone opens the same link, picks their name and creates a password. Yours asks for the one you just set."
-      : "Everyone opens the same link and picks their name.";
+    $("created-note").textContent = "Everyone opens the same link and picks their name.";
     $("copy-share").onclick = (ev) => copyText(share, ev.currentTarget);
     $("open-tab").href = share;
     // The phone's share sheet (WhatsApp, Telegram…). Without one, as on most laptops: WhatsApp Web.
@@ -222,7 +190,6 @@ $("create").onsubmit = async (e) => {
       }
     };
     $("dates-sheet").close();
-    $("pw-sheet").close();
     $("names-sheet").close();
     $("create").hidden = $("top-go").hidden = true;
     $("created").hidden = false;

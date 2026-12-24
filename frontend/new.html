@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#ffffff">
-  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#09110f">
+  <meta name="color-scheme" content="dark">
   <title>Open a tab · quitz</title>
   <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
   <script src="/static/theme.js"></script>
@@ -16,7 +16,7 @@
 <body>
 <header class="top new-top">
   <a href="/" class="icon-btn home-btn" aria-label="Home"><svg class="i"><use href="/static/icons.svg#chevleft"/></svg></a>
-  <a href="/" class="logo"><img class="logo-mark" src="/static/logo-ink.svg" alt="" width="28" height="28">quitz</a>
+  <a href="/" class="logo"><img class="logo-mark" src="/static/logo.svg" alt="" width="28" height="28">quitz</a>
   <div class="row"><button class="btn ink small top-go" type="submit" form="create" id="top-go" hidden>Open tab<svg class="i sm"><use href="/static/icons.svg#arrow"/></svg></button></div>
 </header>
 
@@ -64,10 +64,6 @@
       <label class="opt" for="add-names">
         <span class="grow"><b class="w5">Add names now</b><span id="names-sub">Or everyone adds themselves from the link</span></span>
         <input type="checkbox" class="toggle" id="add-names">
-      </label>
-      <label class="opt" for="protect">
-        <span class="grow"><b class="w5">Password protect</b><span id="protect-sub"></span></span>
-        <input type="checkbox" class="toggle" id="protect">
       </label>
     </div>
 
@@ -137,27 +133,6 @@
   </div>
 </dialog>
 
-<!-- "Password protect": Open tab asks for the admin password here, after the names if those are on too. -->
-<dialog class="sheet full names-sheet" id="pw-sheet" aria-labelledby="pw-title">
-  <div class="sheet-head">
-    <div class="grow"><p class="eyebrow">Admin lock</p><h2 id="pw-title">Set a password</h2></div>
-    <button type="button" class="icon-btn sm" id="pw-close" aria-label="Close"><svg class="i"><use href="/static/icons.svg#x"/></svg></button>
-  </div>
-  <div class="sheet-body">
-    <p class="muted small-text">Everyone else creates their own password the first time they pick their name.</p>
-    <div class="g-wrap"><div class="guest-list">
-      <p class="g-meta"><span>Lock</span><span id="pw-hint">4+ characters</span></p>
-      <div class="g-row you"><span class="no"><svg class="i"><use href="/static/icons.svg#lock"/></svg></span><span class="g-you" id="pw-admin"></span><span class="g-tag">admin</span></div>
-      <div class="g-row"><span class="no">pw</span><input type="password" id="admin-password" maxlength="100" autocomplete="new-password" placeholder="Your password" aria-label="Admin password"><button type="button" class="pw-show" id="pw-show" aria-pressed="false">Show</button></div>
-      <p class="g-fine">You need it to open the tab as the admin, on this device too. Keep it somewhere safe: nobody can reset it.</p>
-    </div></div>
-    <p class="error" id="pw-error" role="alert"></p>
-  </div>
-  <div class="sheet-foot">
-    <button type="button" class="btn ghost" id="pw-back">Back</button>
-    <button class="btn ink" type="submit" form="create" id="pw-go">Open tab<svg class="i"><use href="/static/icons.svg#arrow"/></svg></button>
-  </div>
-</dialog>
 <!-- Trips: the dates come last, on a calendar. Tap the first day, then the last. -->
 <dialog class="sheet full names-sheet" id="dates-sheet" aria-labelledby="dates-title">
   <div class="sheet-head">

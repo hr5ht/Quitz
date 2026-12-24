@@ -10,6 +10,7 @@ from app import db
 from app.api import deps
 from app.api.routes import groups, splits
 from app.core import config
+from app.core.security import hash_password
 from app.schemas import BudgetIn, ExpenseIn, GroupIn, GroupMemberIn, JoinIn, LoginIn, MemberIn, SplitIn, UpiIn
 from app.services.groups import my_splits
 
@@ -68,7 +69,9 @@ def test_an_email_counts_once_it_is_proved(con, monkeypatch):
 
 
 def test_password_guesses_are_counted_in_the_database(con):
-    slug = splits.create(SplitIn(members=[MemberIn(name="A")], admin_password="right"), user=None, con=con)["slug"]
+    slug = splits.create(SplitIn(members=[MemberIn(name="A")]), user=None, con=con)["slug"]
+    con.execute("UPDATE splits SET admin_pw_hash = ? WHERE slug = ?", (hash_password("right"), slug))  # from when tabs could have one
+    con.commit()
     guess = lambda c: refused(lambda: splits.admin_login(slug, LoginIn(password="wrong"), con=c))
     assert [guess(db.connect()) for _ in range(config.LOGIN_LIMIT[0] + 1)] == [401] * config.LOGIN_LIMIT[0] + [429]
 

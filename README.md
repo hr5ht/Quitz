@@ -28,10 +28,9 @@ How the main problems are solved:
 - **No rounding drift.** Every amount is stored and computed as whole integer paise (`BIGINT`), never floats. An equal split gives everyone `total // n` and the first `total % n` members, in id order, one paisa more, so shares always sum exactly to the total.
 - **Fewest payments.** Balances are netted per member, then settled greedily: exact matches first (one payment clears two people), then the largest debtor pays the largest creditor. That takes at most N−1 transfers for N members, against up to N(N−1)/2 if every pair settled separately. The true minimum is NP-hard, so this is a bound, not an optimum.
 - **Unguessable links.** A tab's URL carries a 128-bit random slug. Groups answer `404` to anyone who isn't a member, so a route can't leak one.
-- **Optional passwords.** A tab can be password protected: the creator sets the admin password and each member picks their own the first time they choose their name. Passwords are hashed with scrypt (n=2¹⁴, r=8, p=1, 16-byte salt), and sessions are HMAC tokens tied to the hash, so changing a password logs old sessions out.
-- **UPI IDs encrypted at rest** with Fernet, and hidden once a tab has ended. A UPI ID can only be changed by its member or the admin, so nobody can swap in their own and collect someone else's payments.
+- **UPI IDs encrypted at rest** with Fernet, and hidden once a tab has ended. In trips and groups it comes only from its owner's profile, so nobody can swap in their own and collect someone else's payments.
 - **Safe concurrent edits.** Each expense has a version number; an edit only applies if nobody changed it since the client loaded it, otherwise it gets `409`. Every change is logged, and the latest change to an expense can be undone.
-- **Rate limits** on creating tabs, writes, password guesses, sign-ins and friend requests. Limits that must hold across serverless instances are kept in Postgres.
+- **Rate limits** on creating tabs, writes, sign-ins and friend requests. Limits that must hold across serverless instances are kept in Postgres.
 - **Staged expiry.** Every tab route checks the expiry against the database row, and a daily cron job deletes what has passed its read-only day.
 
 Sign-in uses [Neon Auth](https://neon.com/docs/auth/overview). The backend proxies it so the session cookie stays on this site, and verifies its EdDSA tokens itself.

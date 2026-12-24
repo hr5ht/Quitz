@@ -19,9 +19,7 @@ class TripIn(BaseModel):
 class SplitIn(BaseModel):
     members: List[MemberIn] = Field(min_length=1, max_length=MAX_MEMBERS)  # the creator (admin) first, the rest join from the link
     size: Optional[int] = Field(default=None, ge=1, le=MAX_MEMBERS)  # headcount: the split never holds more people
-    # Set: password protected, the admin uses this and everyone else creates their own.
-    # Unset: no passwords at all, and whoever picks the admin's name is the admin.
-    admin_password: Optional[str] = Field(default=None, min_length=4, max_length=100)
+    admin_password: Optional[str] = None  # from older apps: refused, so nobody thinks their tab has a password
     name: str = Field(default="Quick Tab", min_length=1, max_length=40)
     website: str = ""  # honeypot, humans never see it
     trip: Optional[TripIn] = None  # set: a trip tab, named and open until a week after its last day

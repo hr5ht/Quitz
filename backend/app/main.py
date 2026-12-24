@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -8,7 +10,8 @@ from .api.routes import auth, cron, friends, groups, me, pages, splits
 from .core.config import ACCOUNTS, AUTH_LIMIT, CREATE_LIMIT, STATIC, WRITE_LIMIT
 from .core.rate_limit import client_ip, limited_by_ip, rate_limited
 
-db.init()  # one quick look on Vercel, where the build has already updated the database
+if os.environ.get("VERCEL_ENV") != "preview":  # a branch's preview must not update the live database
+    db.init()  # one quick look in production, where the build has already updated it
 app = FastAPI(docs_url=None, redoc_url=None)
 # With accounts off, their pages go home and their API answers 503; quick tabs are all that's left.
 ACCOUNT_PAGES = ("/login", "/profile", "/friends", "/activity", "/dashboard",

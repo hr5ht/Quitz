@@ -278,35 +278,35 @@ export function SummarySheet({ data, slug, me, open, onClose }: { data: Tab; slu
       setBusy(false);
     }
   };
-  const rule = <View className="my-2.5"><Dashes color={c.rule} /></View>;
-  const row = (l: string, r: string, lc = c["paper-ink"], rc = lc, size = 14, mine = false) => (
+  const rule = <View className="my-2.5"><Dashes /></View>;
+  const row = (l: string, r: string, lc = c.text, rc = lc, size = 14, mine = false) => (
     <View className="flex-row justify-between gap-4 py-[3px]" style={mine ? { marginHorizontal: -10, paddingHorizontal: 10, backgroundColor: "rgba(76,178,130,0.16)" } : undefined}>
       <T mono numberOfLines={1} className="shrink" style={{ fontSize: size, color: lc }}>{l}</T>
       <T mono numberOfLines={1} style={{ fontSize: size, color: rc, flexShrink: 0 }}>{r}</T>
     </View>
   );
-  const label = (s: string) => <T mono className="pb-1 pt-2 text-xs text-paper-2">{s}</T>;
-  const stamp = left.length ? "SETTLE UP" : "ALL SQUARE", sc = left.length ? c["neg-p"] : c["pos-p"];
+  const label = (s: string) => <T mono className="pb-1 pt-2 text-xs text-muted">{s}</T>;
+  const stamp = left.length ? "SETTLE UP" : "ALL SQUARE", sc = left.length ? c.owe : c.owed;
 
   return (
     <Sheet full tint={TINT.amber} open={open} onClose={onClose} title={data.trip ? "Trip summary" : "Summary"} footer={<Btn variant="ink" className="flex-1" busy={busy} title="Share image" onPress={share} />}>
-      {/* the table the paper lies on, captured with it */}
+      {/* the table the receipt lies on, captured with it */}
       <View onLayout={(e) => setFit((f) => ({ ...f, w: e.nativeEvent.layout.width }))} style={{ height: fit.w ? fit.h * (fit.w / 576) : undefined, overflow: "hidden", borderRadius: 24 }}>
       <View style={{ width: 576, transformOrigin: "top left", transform: [{ scale: fit.w ? fit.w / 576 : 1 }] }}>
-      <View ref={ref} collapsable={false} onLayout={(e) => setFit((f) => ({ ...f, h: e.nativeEvent.layout.height }))} style={{ width: 576, backgroundColor: c["surface-2"], padding: 36 }}>
-        <Receipt paper pad="px-8 pb-3 pt-6">
+      <View ref={ref} collapsable={false} onLayout={(e) => setFit((f) => ({ ...f, h: e.nativeEvent.layout.height }))} style={{ width: 576, backgroundColor: c["surface-3"], padding: 36 }}>
+        <Receipt pad="px-8 pb-3 pt-6">
           <View className="items-center gap-2">
-            <Logo paper size={26} />
-            <T mono className="text-xs text-paper-2">Split it. Settle it. Call it quits.</T>
+            <Logo size={26} />
+            <T mono className="text-xs text-muted">Split it. Settle it. Call it quits.</T>
           </View>
           {rule}
           {/* a slug opens the tab, so only a quick tab, whose link is meant to be passed on, prints it */}
-          {hasLink(data) && row("No.", `#${slug}`, c["paper-2"], c["paper-ink"])}
-          {data.trip && row("Trip", `${data.name} · ${tripDates(data.trip.starts_on, data.trip.ends_on)}`, c["paper-2"], c["paper-ink"])}
-          {row("Created", created, c["paper-2"], c["paper-ink"])}
-          {row("People", String(data.members.length), c["paper-2"], c["paper-ink"])}
+          {hasLink(data) && row("No.", `#${slug}`, c.muted, c.text)}
+          {data.trip && row("Trip", `${data.name} · ${tripDates(data.trip.starts_on, data.trip.ends_on)}`, c.muted, c.text)}
+          {row("Created", created, c.muted, c.text)}
+          {row("People", String(data.members.length), c.muted, c.text)}
           {rule}
-          {row("Spent", money(total), c["paper-ink"], c["paper-ink"], 17)}
+          {row("Spent", money(total), c.text, c.text, 17)}
           {rule}
           {r && <>
             {label("WHERE IT WENT")}
@@ -317,7 +317,7 @@ export function SummarySheet({ data, slug, me, open, onClose }: { data: Tab; slu
               <View key={day} className="pb-1.5">
                 {row(day, money(paise))}
                 {/* more than 60 and it's a CSV */}
-                {r.count <= 60 && list.map((e) => <View key={e.id} className="pl-4">{row(`${e.description} · ${nameOf(e.paid_by)}`, money(e.amount_paise), c["paper-2"])}</View>)}
+                {r.count <= 60 && list.map((e) => <View key={e.id} className="pl-4">{row(`${e.description} · ${nameOf(e.paid_by)}`, money(e.amount_paise), c.muted)}</View>)}
               </View>
             ))}
             {rule}
@@ -330,7 +330,7 @@ export function SummarySheet({ data, slug, me, open, onClose }: { data: Tab; slu
           {payments.length > 0 && <>
             {rule}
             {label("TRANSFERS")}
-            {payments.map((p) => <View key={p.id}>{row(`${nameOf(p.paid_by)} paid ${nameOf(payee(p))}`, `${money(p.amount_paise)} · ${payMethod(p)}`, c["paper-ink"], c["paper-2"])}</View>)}
+            {payments.map((p) => <View key={p.id}>{row(`${nameOf(p.paid_by)} paid ${nameOf(payee(p))}`, `${money(p.amount_paise)} · ${payMethod(p)}`, c.text, c.muted)}</View>)}
           </>}
           {/* the stamp: green when everyone's square, red while money is still owed */}
           <View className="items-center py-7">
@@ -340,10 +340,10 @@ export function SummarySheet({ data, slug, me, open, onClose }: { data: Tab; slu
           </View>
           {rule}
           <View className="items-center pt-3">
-            <View className="h-[46px] flex-row">{bars.map(([w, gap], i) => <View key={i} style={{ width: w, marginRight: gap, backgroundColor: c["paper-ink"] }} />)}</View>
-            {hasLink(data) && <T mono className="mt-2 text-[11px] text-paper-2">* {slug} *</T>}
-            <T mono className="mt-4 text-center text-[13px] text-paper-ink">Thank you for splitting with quitz</T>
-            <T mono className="mt-1 pb-3 text-[11px] text-paper-2">quitz.tech</T>
+            <View className="h-[46px] flex-row">{bars.map(([w, gap], i) => <View key={i} style={{ width: w, marginRight: gap, backgroundColor: c.text }} />)}</View>
+            {hasLink(data) && <T mono className="mt-2 text-[11px] text-muted">* {slug} *</T>}
+            <T mono className="mt-4 text-center text-[13px] text-text">Thank you for splitting with quitz</T>
+            <T mono className="mt-1 pb-3 text-[11px] text-muted">quitz.tech</T>
           </View>
         </Receipt>
       </View>

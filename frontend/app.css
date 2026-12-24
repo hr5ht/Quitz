@@ -1,5 +1,5 @@
 /* quitz on the web: the app's look (mobile/src/lib/theme.tsx): dark teal pages, torn tops in deep colours, bright round icons; Figtree, and Alfa Slab One for
-   the big amounts. Dark only; a receipt stays white paper. One column at phone width, two panes on a computer. */
+   the big amounts. Dark only, receipts too. One column at phone width, two panes on a computer. */
 
 @font-face { font-family: "Figtree"; font-weight: 400; font-display: swap; src: url(/static/fonts/figtree-400.woff2) format("woff2"); }
 @font-face { font-family: "Figtree"; font-weight: 500; font-display: swap; src: url(/static/fonts/figtree-500.woff2) format("woff2"); }
@@ -17,7 +17,7 @@
   --bg: #09110f; --ground: #09110f; --surface: #121e1c; --surface-2: #1a2927; --surface-3: #273b38; --line: #1e2f2c; --line-2: #304743; --edge: #506d69;
   --text: #f0f7f5; --muted: #9bb1ad; --dim: #849c98; --accent: #7adbc4; --accent-text: #06302f;
   --ink: #7adbc4; --ink-hi: #a4eadb; --ink-text: #06302f; --owe: #ff9a8b; --owed: #6fdcb4; /* ink: the main button, and what's picked */
-  --paper: #ffffff; --paper-ink: #06302f; --paper-2: #566869; --rule: #c9d6d6; --pos-p: #0b7358; --neg-p: #bf3526;
+  --paper: var(--surface); --paper-ink: var(--text); --paper-2: var(--muted); --rule: var(--line-2); --pos-p: var(--owed); --neg-p: var(--owe);
   --mint: #7adbc4; --lilac: #bfb0f2; --amber: #ffbe6b; --rose: #ffa9bc; --sky: #a5d3f5; --lime: #d6e07a; --grey: #dce5e5; --on: #06302f; /* small bright things, and the dark on them */
   /* the same colours deep, for the torn tops: each lights up towards its teeth */
   --mint-d: linear-gradient(#0a3732 40%, #0f6157); --lilac-d: linear-gradient(#251d4d 40%, #4a3a93); --amber-d: linear-gradient(#43230d 40%, #8a4a16);
@@ -226,7 +226,6 @@ dialog.sheet.screen::backdrop { background: var(--ground); } /* the page behind 
 .screen-top, .sheet-head { position: relative; z-index: 1; margin-bottom: -8px; }
 
 /* the new tab's guest list */
-.guest-list { --paper-ink: var(--text); --paper-2: var(--muted); --rule: var(--line-2); } /* a form, not paper */
 .guest-list { padding: 16px 20px 20px; border-radius: 24px; border: var(--hair); background: var(--surface); box-shadow: var(--lift); color: var(--paper-ink); font-variant-numeric: tabular-nums; }
 .g-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid var(--rule); font-size: 13px; font-weight: 600; color: var(--paper-2); }
 .guest-list ol { list-style: none; }
@@ -270,9 +269,9 @@ dialog.confirm::backdrop { background: rgb(0 0 0 / .6); }
 .toast button { font-weight: 600; text-decoration: underline; }
 
 /* ---------- the receipt: one design everywhere (landing, tab bill, new-tab slip, side art) ----------
-   A still slip of white paper: dashed rules and zigzag top and bottom edges cut with a mask, on dark teal where it can. */
+   A still slip of dark paper: dashed rules and zigzag top and bottom edges cut with a mask, on teal where it can. */
 .rcpt { position: relative; }
-.rcpt-feed { position: relative; z-index: 1; filter: drop-shadow(0 6px 14px rgb(6 48 47 / .16)); }
+.rcpt-feed { position: relative; z-index: 1; filter: drop-shadow(0 10px 20px rgb(0 0 0 / .4)); }
 .slip { padding: 28px clamp(16px, 6vw, 40px); border-radius: 28px; background: var(--mint-d); }
 .paper { color: var(--paper-ink); background: var(--paper); padding: 26px 24px 30px; font: 400 13.5px/1.65 var(--mono); font-variant-numeric: tabular-nums; position: relative;
   mask: var(--torn); }

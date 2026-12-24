@@ -1281,7 +1281,7 @@ async function receiptCanvas(line, body) {
     const img = new Image();
     img.onload = () => done(img);
     img.onerror = () => done(null); // no logo, just the word
-    img.src = "/static/logo-ink.svg";
+    img.src = "/static/logo.svg";
   });
   const total = liveExpenses().reduce((a, e) => a + e.amount_paise, 0);
   const code = location.pathname.split("/").pop(); // the tab's random ID, as in its link

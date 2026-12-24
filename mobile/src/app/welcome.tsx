@@ -40,13 +40,13 @@ function Bill() {
   const open = useSharedValue(still ? 1 : 0);
   useEffect(() => { open.set(withDelay(350, withTiming(1, { duration: 800, easing: EASE }))); }, [open]);
   const line = (l: number, r: number) => (
-    <View className="flex-row justify-between"><View className="h-3 rounded-full bg-rule" style={{ width: l }} /><View className="h-3 rounded-full bg-rule" style={{ width: r }} /></View>
+    <View className="flex-row justify-between"><View className="h-3 rounded-full bg-line-2" style={{ width: l }} /><View className="h-3 rounded-full bg-line-2" style={{ width: r }} /></View>
   );
   return (
     <View accessible accessibilityRole="image" accessibilityLabel="A bill split into four equal parts" style={{ width: W, height: 366 }}>
       <Glow color={TINT.mint} size={620} style={{ left: (W - 620) / 2, top: -150 }} />
-      <View className="items-stretch gap-4 bg-paper px-6 pb-7 pt-7" style={{ borderTopLeftRadius: 24, borderTopRightRadius: 24, height: 226 }}>
-        <T className="text-center text-[52px] font-black leading-[62px] text-paper-ink" style={{ includeFontPadding: false }}>₹</T>
+      <View className="items-stretch gap-4 border border-b-0 border-line-2 bg-surface-2 px-6 pb-7 pt-7" style={{ borderTopLeftRadius: 24, borderTopRightRadius: 24, height: 226 }}>
+        <T className="text-center text-[52px] font-black leading-[62px]" style={{ includeFontPadding: false }}>₹</T>
         {line(96, 44)}{line(124, 36)}{line(76, 52)}
       </View>
       {[TINT.mint, TINT.lilac, TINT.amber, TINT.rose].map((color, i) => <Part key={color} i={i} color={color} open={open} ink={ON} />)}

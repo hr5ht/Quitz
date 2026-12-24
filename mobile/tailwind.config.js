@@ -11,8 +11,7 @@ module.exports = {
   theme: {
     extend: {
       colors: Object.fromEntries(
-        ["bg", "ground", "surface", "surface-2", "surface-3", "line", "line-2", "text", "muted", "dim", "accent", "accent-text", "ink", "ink-text", "owe", "owed",
-          "paper", "paper-ink", "paper-2", "rule", "pos-p", "neg-p"]
+        ["bg", "ground", "surface", "surface-2", "surface-3", "line", "line-2", "text", "muted", "dim", "accent", "accent-text", "ink", "ink-text", "owe", "owed"]
           .map((n) => [n, token(n)]),
       ),
     },

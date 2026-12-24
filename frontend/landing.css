@@ -10,7 +10,7 @@ body.landing {
 /* the dark teal blocks: the same names, light on dark */
 .lp-hero, .lp-close { background: #06302f; color: #ffffff; --ink: #ffffff; --ink-2: var(--on-ink); --ink-3: #b9d2d0; --line-2: rgb(255 255 255 / .35);
   --green: var(--mint); --green-hi: #a4eadb; --on-green: #06302f; --paper: rgb(255 255 255 / .1); }
-.receipt { --ink: #06302f; --ink-3: #566869; --line-2: #c9d6d6; --green: #0b6460; --paper: #ffffff; }
+.receipt { --ink-3: var(--muted); --line-2: #304743; --paper: var(--surface); }
 body.landing ::selection { background: rgb(122 219 196 / .4); color: var(--ink); }
 body.landing :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; border-radius: 6px; }
 body.landing p { text-wrap: pretty; }
@@ -70,7 +70,7 @@ body.landing .page { max-width: none; padding: 0; gap: 0; animation: none; }
 .stubs li { --x: 0; display: grid; justify-items: center; align-content: center; gap: 6px; height: 112px; padding-bottom: 8px; color: #06302f; font-size: 14px; font-weight: 600; background: var(--c);
   transform: translate(calc(var(--x) * 10px), 10px) rotate(calc(var(--x) * -2.5deg));
   mask: linear-gradient(#000 0 0) top / 100% calc(100% - 8px) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 20% 9px repeat-x; }
-.stubs b { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #ffffff; font-size: 15px; }
+.stubs b { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: rgb(6 48 47 / .14); font-size: 15px; }
 .stubs li:nth-child(1) { --x: -1.5; --c: var(--mint); } .stubs li:nth-child(2) { --x: -.5; --c: var(--lilac); }
 .stubs li:nth-child(3) { --x: .5; --c: var(--amber); } .stubs li:nth-child(4) { --x: 1.5; --c: var(--rose); }
 .r-brand { display: flex; align-items: center; justify-content: center; gap: 8px; font: 800 22px/1 var(--display); letter-spacing: -0.025em; }
@@ -84,10 +84,10 @@ body.landing .page { max-width: none; padding: 0; gap: 0; animation: none; }
 .r-head { margin-top: 4px; color: var(--ink-3); font-size: 14px; }
 .r-pay { list-style: none; }
 .r-pay li { display: grid; grid-template-columns: minmax(0, 1fr) auto 20px; align-items: center; gap: 10px; }
-.r-pay li.me { font-weight: 600; margin: 2px -10px; padding: 2px 10px; border-radius: 10px; background: #def5ef; }
+.r-pay li.me { font-weight: 600; margin: 2px -10px; padding: 2px 10px; border-radius: 10px; background: var(--green-tint); }
 .r-pay .tick { width: 18px; height: 18px; fill: none; stroke: var(--green); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .r-stamp { display: block; width: max-content; margin: 10px auto 0; padding: 6px 14px; border: 2.5px solid var(--green); border-radius: 6px; color: var(--green);
-  font: 800 17px/1 var(--display); letter-spacing: .02em; transform: rotate(-9deg); mix-blend-mode: multiply;  }
+  font: 800 17px/1 var(--display); letter-spacing: .02em; transform: rotate(-9deg); }
 
 /* the paper stays put; inside it the payments get ticked off in turn, and it's stamped all square */
 @media (prefers-reduced-motion: no-preference) {
@@ -169,7 +169,7 @@ body.landing .page { max-width: none; padding: 0; gap: 0; animation: none; }
 .lp-section.lp-trust { --ink-2: var(--on-ink); --ink-3: var(--on-ink); display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 56px; align-items: center; margin: 40px 0; padding: clamp(36px, 5vw, 64px) clamp(24px, 5vw, 64px); border-radius: 40px; background: var(--lilac-d); }
 .terms-wrap { filter: drop-shadow(0 14px 22px rgb(0 0 0 / .35)); }
 .trust-copy p { margin-top: 16px; max-width: 42ch; color: var(--ink-2); font-size: 17px; line-height: 1.6; text-wrap: pretty; }
-.terms { --ink: var(--on); --line-2: #c9d6d6; padding: 22px 32px; background: #ffffff; mask: var(--torn); color: var(--paper-2); font-size: 16px; line-height: 1.55; }
+.terms { padding: 22px 32px; background: var(--surface); mask: var(--torn); color: var(--paper-2); font-size: 16px; line-height: 1.55; }
 body.landing .trust-copy h2 { font-size: clamp(32px, 3.8vw, 48px); line-height: 1.04; letter-spacing: -0.025em; }
 .trust-copy .terms-sub { margin-top: 10px; color: var(--ink-3); font: 400 15px/1.6 var(--mono); }
 .terms dl > div:last-child { border-bottom: 0; }

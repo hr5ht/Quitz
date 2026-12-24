@@ -1,4 +1,4 @@
-// The app's own look since the 2026 overhaul: dark teal pages, torn tops in deep colours, bright round icons. Dark only; a receipt stays white paper.
+// The app's own look since the 2026 overhaul: dark teal pages, torn tops in deep colours, bright round icons. Dark only, receipts too.
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { Platform, View } from "react-native";
 import { vars as cssVars } from "nativewind";
@@ -7,7 +7,6 @@ const colors = {
   bg: "#09110f", ground: "#09110f", surface: "#121e1c", "surface-2": "#1a2927", "surface-3": "#273b38", line: "#1e2f2c", "line-2": "#304743",
   text: "#f0f7f5", muted: "#9bb1ad", dim: "#849c98", accent: "#7adbc4", "accent-text": "#06302f",
   ink: "#7adbc4", "ink-text": "#06302f", owe: "#ff9a8b", owed: "#6fdcb4", // ink: the main button, and what's picked
-  paper: "#ffffff", "paper-ink": "#06302f", "paper-2": "#566869", rule: "#c9d6d6", "pos-p": "#0b7358", "neg-p": "#bf3526",
 };
 // Round icons and people. ON, dark teal, reads on all of them.
 export const TINT = { mint: "#7adbc4", lilac: "#bfb0f2", amber: "#ffbe6b", rose: "#ffa9bc", sky: "#a5d3f5", lime: "#d6e07a", grey: "#dce5e5" };

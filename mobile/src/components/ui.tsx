@@ -1,4 +1,4 @@
-// The app's building blocks: white pages, dark teal buttons that press in, soft fields that answer as you type, paper receipts.
+// The app's building blocks: dark pages, mint buttons that press in, soft fields that answer as you type, torn receipts.
 import * as Clipboard from "expo-clipboard";
 import { type ComponentProps, type ComponentRef, type RefObject, useEffect, useRef, useState, type ReactNode, useId } from "react";
 import {
@@ -25,7 +25,7 @@ export function Anim({ className, children, ...props }: Omit<ComponentProps<type
 
 // Text in the theme's text colour, unless the className gives it another one. The weight picks the font:
 // font-black is a big amount, so Alfa Slab One; the rest is Figtree at its own weight.
-const COLOR = /(^|\s)text-(text|bg|muted|dim|accent|accent-text|ink-text|owe|owed|paper-ink|paper-2|pos-p|neg-p)(\s|$)/;
+const COLOR = /(^|\s)text-(text|bg|muted|dim|accent|accent-text|ink-text|owe|owed)(\s|$)/;
 export const fontOf = (className: string, mono?: boolean) =>
   mono ? MONO : /(^|\s)font-black/.test(className) ? FONTS.num : /(^|\s)font-bold/.test(className) ? FONTS.serif : /(^|\s)font-semibold/.test(className) ? FONTS.semibold
     : /(^|\s)font-medium/.test(className) ? FONTS.medium : FONTS.sans;
@@ -433,7 +433,7 @@ export const PageTitle = ({ children, tint }: { children: string; tint: string }
   <Torn over color={tint} className="px-6 pb-3 pt-4"><T accessibilityRole="header" className="text-[32px] font-bold leading-9" style={{ letterSpacing: -0.6 }}>{children}</T></Torn>
 );
 
-export function Logo({ size = 26, paper }: { size?: number; paper?: boolean }) { // paper: on the white receipt
+export function Logo({ size = 26 }: { size?: number }) {
   // The site's mark (frontend/logo.svg): a ring with its corner cut away, and two lines in the gap.
   const { colors } = useTheme();
   return (
@@ -445,18 +445,18 @@ export function Logo({ size = 26, paper }: { size?: number; paper?: boolean }) {
             <Rect x={60} y={82} width={60} height={38} rx={12} fill="#000" />
           </Mask>
         </Defs>
-        <Circle cx={49} cy={49} r={36} fill="none" stroke={paper ? colors["paper-ink"] : colors.text} strokeWidth={21} mask="url(#logo-cut)" />
-        <Rect x={66} y={88} width={50} height={11} rx={5.5} fill={paper ? colors["pos-p"] : colors.accent} />
-        <Rect x={66} y={104} width={50} height={11} rx={5.5} fill={paper ? colors["pos-p"] : colors.accent} />
+        <Circle cx={49} cy={49} r={36} fill="none" stroke={colors.text} strokeWidth={21} mask="url(#logo-cut)" />
+        <Rect x={66} y={88} width={50} height={11} rx={5.5} fill={colors.accent} />
+        <Rect x={66} y={104} width={50} height={11} rx={5.5} fill={colors.accent} />
       </Svg>
-      <T className={`font-bold ${paper ? "text-paper-ink" : ""}`} style={{ fontSize: size * 0.85, letterSpacing: -size * 0.035 }}>quitz</T>
+      <T className="font-bold" style={{ fontSize: size * 0.85, letterSpacing: -size * 0.035 }}>quitz</T>
     </View>
   );
 }
 
-// A slip with round top corners and a torn zigzag bottom, in a thin outline. paper: white, as the Summary you share.
-export function Receipt({ children, className = "", pad = "px-6 py-3", paper }: { children: ReactNode; className?: string; pad?: string; paper?: boolean }) {
-  const { colors } = useTheme(), face = paper ? colors.paper : colors.surface, edge = paper ? colors.rule : colors["line-2"];
+// A slip with round top corners and a torn zigzag bottom, in a thin outline: the sign-in form, and the Summary you share.
+export function Receipt({ children, className = "", pad = "px-6 py-3" }: { children: ReactNode; className?: string; pad?: string }) {
+  const { colors } = useTheme(), face = colors.surface, edge = colors["line-2"];
   const [w, setW] = useState(0);
   const D = 8, n = Math.max(1, Math.round(w / 14)), t = w / n;
   let d = "M0.5 0";

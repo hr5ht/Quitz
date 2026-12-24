@@ -53,7 +53,11 @@ const paymentsOf = (id) => data.settlement.filter((p) => p.from === id || p.to =
 // ---------- sheets ----------
 
 function openSheet(id) {
-  if (!$(id).open) $(id).showModal();
+  const d = $(id);
+  if (d.open) return;
+  d.showModal();
+  d.tabIndex = -1; // on the pop-up, not its first button: iPhones ring that button on opening
+  d.focus();
 }
 document.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => openSheet(b.dataset.open)));
 document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));

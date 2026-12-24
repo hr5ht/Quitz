@@ -12,7 +12,7 @@
   --torn: linear-gradient(#000 0 0) center / 100% calc(100% - 18px) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 0 100% / 16px 9px round no-repeat, conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) 0 0 / 16px 9px round no-repeat;
   /* a coloured top torn off along its bottom: tab cards, steps, pop-ups, whole screens */
   --tear: linear-gradient(#000 0 0) top / 100% calc(100% - 7px) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 0 100% / 16px 8px round no-repeat;
-  --glass: rgb(12 24 23 / .74); --frost: blur(20px) saturate(1.9);
+  --glass: rgb(12 24 23 / .74); --frost: blur(20px) saturate(1.9); /* iPhones before iOS 18 ignore a variable here, so the -webkit- lines spell it out */
   color-scheme: dark;
   --bg: #09110f; --ground: #09110f; --surface: #121e1c; --surface-2: #1a2927; --surface-3: #273b38; --line: #1e2f2c; --line-2: #304743; --edge: #506d69;
   --text: #f0f7f5; --muted: #9bb1ad; --dim: #849c98; --accent: #7adbc4; --accent-text: #06302f;
@@ -74,7 +74,7 @@ h3 { font-family: var(--display); font-weight: 700; font-size: 20px; line-height
 /* ---------- page frame ---------- */
 /* the bar on every page: a strip of frosted glass across the top, and the page slides under it */
 .top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 8px max(20px, (100% - var(--w)) / 2 + 20px);
-  border-bottom: 1px solid var(--line); background: var(--glass); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); }
+  border-bottom: 1px solid var(--line); background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(1.9); backdrop-filter: var(--frost); }
 .top :is(.icon-btn, .you-pill, .upi-line) { border-color: transparent; background: rgb(255 255 255 / .08); box-shadow: none; }
 .top .btn { border-radius: 99px; }
 @media (prefers-reduced-transparency: reduce) { :root { --glass: var(--bg); } }
@@ -179,7 +179,7 @@ select.field { appearance: none; }
 /* ---------- bottom bar with the floating + ---------- */
 .tabbar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, var(--w)); z-index: 20;
   display: grid; grid-template-columns: 1fr 96px 1fr; height: calc(72px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
-  background: var(--glass); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); border-top: 1px solid var(--line); }
+  background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(1.9); backdrop-filter: var(--frost); border-top: 1px solid var(--line); }
 .tabbar a { display: grid; justify-items: center; align-content: center; gap: 4px; font-size: 13px; color: var(--muted); }
 .tabbar a[aria-current] { color: var(--accent); }
 .tabbar a .i { width: 22px; height: 22px; }
